@@ -1,0 +1,6 @@
+/.quarto/
+**/*.quarto_ipynb
+.env
+.env.*
+#/data/raw-data/
+#/data/processed-data/

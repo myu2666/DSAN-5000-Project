@@ -1,0 +1,183 @@
+---
+title: "Data Cleaning"
+---
+General comments:
+Iterative Process: Data cleaning is often not a one-time process. As your analysis progresses, you may need to revisit the cleaning phase, and re-run the code, to adjust to new insights or requirements.
+Clarity and Reproducibility: Ensure your documentation is clear and thorough. Others should be able to follow your steps and achieve the same results.
+Visualizations: Use before-and-after visualizations to illustrate the impact of your cleaning steps, making the process more intuitive and transparent.
+By the end of this phase, your cleaned data should be well-documented and ready for further stages, such as Exploratory Data Analysis (EDA) and Machine Learning.
+
+
+## Introduction to Data Cleaning:
+
+Because much of the data taken from the Old Cars Data auctions API may contain inconsistencies, missing values, and varying formats, careful data cleaning is essential to ensure the reliability and accuracy of subsequent analyses. In particular is the many different ways in which auction data can be reported, including variations in price, mileage, and vehicle descriptions. Much of the data reported is either redundant or unnecessary for the purposes of this project's focus. Data cleaning may be revisited should the project requirements or analysis goals change over time.
+
+### Managing Missing Data:
+
+
+
+### Outlier Detection and Treatment:
+
+Identify Outliers: Describe the methods you used to detect outliers in the dataset.
+Addressing Outliers: Explain how outliers were treated (e.g., removal, transformation, or retaining them for analysis).
+Visualize Outliers: Use visualizations (e.g., box plots) to show how outliers were managed.
+
+### Data Type Correction and Formatting:
+
+Review Data Types: Summarize the types of variables (numerical, categorical, date-time, etc.) and ensure they are correctly formatted.
+Transformation: Document any transformations performed, such as converting date formats, handling categorical variables, or encoding labels.
+Impact of Changes: Briefly explain why these changes were necessary for accurate analysis.
+
+### Normalization and Scaling:
+
+Data Distribution Analysis: Check and discuss the distribution of numerical variables (e.g., skewness).
+Normalization Techniques: Describe any normalization or scaling techniques used (e.g., min-max scaling, z-score normalization).
+Before-and-After Visualizations: Provide visualizations comparing the data before and after scaling or normalization.
+
+### Subsetting the Data:
+
+Data Filtering: Explain any subsetting or filtering of the data (e.g., selecting quantitative or qualitative columns).
+Rationale: Justify why you chose to work with a particular subset of the data.
+
+## Code
+
+The following step preserves the raw auction CSV and writes a separate target dataset. It defines:
+
+- **Regression:** `target_price_usd`, the positive source-reported sale price
+  for sold auctions in USD. Zero, missing, invalid, and non-USD prices remain
+  unlabeled rather than being treated as comparable. One of the Auction sites, Collecting Cars, reports sales prices in GBP, which need to be converted to USD for consistency.
+- **Binary classification:** `target_transmission`, manual or automatic.
+  Missing, ambiguous, and semi-automatic values remain unlabeled.
+- **Multiclass classification:** `target_body_style`, one of coupe, convertible,
+  sedan, hatchback, SUV/crossover, or truck, using exact case-insensitive
+  matches. Other or missing descriptions remain unlabeled.
+
+The targets answer different questions: predicting transmission or body style
+is not itself a price forecast. The CSV retains all rows, with blank targets
+where a particular outcome is unavailable; filter separately for each task.
+The source-reported price may not consistently include buyer fees. Before
+modeling, exclude the original target field, `raw_json`, titles, URLs, and
+other fields that disclose the target; exclude auction-result information
+when predicting before the sale. Split by time and keep repeated vehicles
+together where identifiable to limit leakage.
+
+```{python}
+import csv
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+import os
+from pathlib import Path
+import re
+import tempfile
+
+# Define project root and paths for raw and processed data
+project_root = next(
+    (path for path in (Path.cwd(), *Path.cwd().parents) if (path / "_quarto.yml").is_file()),
+    None,
+)
+if project_root is None:
+    raise RuntimeError("Run this cell from the project directory or one of its subdirectories.")
+
+# Define paths for raw and processed data
+raw_path = project_root / "data" / "raw-data" / "enthusiast_model.csv"
+output_path = project_root / "data" / "processed-data" / "enthusiast_model_targets.csv"
+
+# Define target fields and body style classes
+target_fields = ["target_price_usd", "target_transmission", "target_body_style"]
+body_classes = {
+    "coupe": "coupe",
+    "convertible": "convertible",
+    "sedan": "sedan",
+    "hatchback": "hatchback",
+    "suv/crossover": "suv/crossover",
+    "truck": "truck",
+}
+
+# Read raw data, validate required fields, and initialize counters for target fields
+with raw_path.open(encoding="utf-8-sig", newline="") as source:
+
+    # Initialize a temporary storage for rows
+    reader = csv.DictReader(source)
+    if reader.fieldnames is None:
+        raise ValueError("The raw auction CSV has no header.")
+    source_fields = reader.fieldnames
+    required = {"id", "auction_status", "price", "currency", "transmission", "body_style"}
+    missing = required.difference(source_fields)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+    if any(field in source_fields for field in target_fields):
+        raise ValueError("The raw CSV already contains one or more target columns.")
+
+    # Process each row to extract target labels for price, transmission, and body style
+    rows = []
+    seen_ids = set()
+    counts = {field: Counter() for field in target_fields}
+    for row in reader:
+        auction_id = row["id"].strip()
+        if not auction_id or auction_id in seen_ids:
+            raise ValueError(f"Missing or duplicate auction ID: {auction_id!r}")
+        seen_ids.add(auction_id)
+
+        # Extract and validate target labels for each field
+        price_label = ""
+        price_text = row["price"].strip()
+        if row["auction_status"].strip().lower() == "sold" and row["currency"].strip().upper() == "USD" and price_text:
+            try:
+                price = Decimal(price_text)
+            except InvalidOperation:
+                price = None
+            if price is not None and price.is_finite() and price > 0:
+                price_label = price_text
+
+        # Assign the extracted price label to the row
+        transmission = row["transmission"].strip().lower()
+        manual = bool(re.search(r"\bmanual\b", transmission))
+        automatic = bool(re.search(r"\b(?:automatic|auto)\b", transmission))
+        semi_automatic = bool(re.search(r"\bsemi[\s-]*automatic\b", transmission))
+        transmission_label = ""
+        if not semi_automatic and manual != automatic:
+            transmission_label = "manual" if manual else "automatic"
+
+        # Assign the extracted body style label to the row
+        body_label = body_classes.get(row["body_style"].strip().lower(), "")
+        labels = [price_label, transmission_label, body_label]
+        for field, label in zip(target_fields, labels):
+            row[field] = label
+            counts[field][label or "<unlabeled>"] += 1
+        rows.append(row)
+
+# Validate that there are sufficient labeled rows for each target field
+if not rows or not counts["target_price_usd"] or sum(
+    count for label, count in counts["target_price_usd"].items() if label != "<unlabeled>"
+) == 0:
+    raise ValueError("No usable USD sale prices were found.")
+if not all(counts["target_transmission"][label] for label in ("manual", "automatic")):
+    raise ValueError("The binary target does not contain both transmission classes.")
+
+# Ensure there are at least three labeled body style classes
+if sum(bool(counts["target_body_style"][label]) for label in body_classes.values()) < 3:
+    raise ValueError("The body-style target has fewer than three classes.")
+
+# Save the processed rows to the output CSV file
+output_path.parent.mkdir(parents=True, exist_ok=True)
+temporary_path = None
+try:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", newline="", dir=output_path.parent, delete=False
+    ) as output:
+        temporary_path = Path(output.name)
+        writer = csv.DictWriter(output, fieldnames=[*source_fields, *target_fields])
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(temporary_path, output_path)
+finally:
+    if temporary_path is not None and temporary_path.exists():
+        temporary_path.unlink()
+
+print(f"Saved {len(rows)} rows to {output_path}")
+print(f"Regression: {len(rows) - counts['target_price_usd']['<unlabeled>']} labeled, "
+      f"{counts['target_price_usd']['<unlabeled>']} unlabeled")
+for field in ("target_transmission", "target_body_style"):
+    print(f"{field}: {dict(counts[field])}")
+
+```
