@@ -8,44 +8,22 @@ Visualizations: Use before-and-after visualizations to illustrate the impact of 
 By the end of this phase, your cleaned data should be well-documented and ready for further stages, such as Exploratory Data Analysis (EDA) and Machine Learning.
 
 
-## Introduction to Data Cleaning:
+## Data Cleaning:
 
 Because much of the data taken from the Old Cars Data auctions API may contain inconsistencies, missing values, and varying formats, careful data cleaning is essential to ensure the reliability and accuracy of subsequent analyses. In particular is the many different ways in which auction data can be reported, including variations in price, mileage, and vehicle descriptions. Much of the data reported is either redundant or unnecessary for the purposes of this project's focus. Data cleaning may be revisited should the project requirements or analysis goals change over time.
 
-### Managing Missing Data:
-
-
-
-### Outlier Detection and Treatment:
-
-Identify Outliers: Describe the methods you used to detect outliers in the dataset.
-Addressing Outliers: Explain how outliers were treated (e.g., removal, transformation, or retaining them for analysis).
-Visualize Outliers: Use visualizations (e.g., box plots) to show how outliers were managed.
-
-### Data Type Correction and Formatting:
-
-Review Data Types: Summarize the types of variables (numerical, categorical, date-time, etc.) and ensure they are correctly formatted.
-Transformation: Document any transformations performed, such as converting date formats, handling categorical variables, or encoding labels.
-Impact of Changes: Briefly explain why these changes were necessary for accurate analysis.
-
-### Normalization and Scaling:
-
-Data Distribution Analysis: Check and discuss the distribution of numerical variables (e.g., skewness).
-Normalization Techniques: Describe any normalization or scaling techniques used (e.g., min-max scaling, z-score normalization).
-Before-and-After Visualizations: Provide visualizations comparing the data before and after scaling or normalization.
-
-### Subsetting the Data:
-
-Data Filtering: Explain any subsetting or filtering of the data (e.g., selecting quantitative or qualitative columns).
-Rationale: Justify why you chose to work with a particular subset of the data.
-
-## Code
+### Cleaning code
 
 The following step preserves the raw auction CSV and writes a separate target dataset. It defines:
 
 - **Regression:** `target_price_usd`, the positive source-reported sale price
-  for sold auctions in USD. Zero, missing, invalid, and non-USD prices remain
-  unlabeled rather than being treated as comparable. One of the Auction sites, Collecting Cars, reports sales prices in GBP, which need to be converted to USD for consistency.
+  for sold auctions in USD, including GBP and EUR prices converted using the
+  historical [Frankfurter reference rate](https://frankfurter.dev/) on the
+  reported auction end date, or the most recent available earlier rate.
+  Each converted row records the rate, its date, retrieval time, and source.
+  Original prices and currencies remain unchanged. Other currencies, invalid
+  prices, and foreign-currency sales without a usable, nonfuture date or rate
+  remain unlabeled.
 - **Binary classification:** `target_transmission`, manual or automatic.
   Missing, ambiguous, and semi-automatic values remain unlabeled.
 - **Multiclass classification:** `target_body_style`, one of coupe, convertible,
@@ -55,6 +33,12 @@ The following step preserves the raw auction CSV and writes a separate target da
 The targets answer different questions: predicting transmission or body style
 is not itself a price forecast. The CSV retains all rows, with blank targets
 where a particular outcome is unavailable; filter separately for each task.
+
+The date is taken from the reported `auction_end_at` calendar date without
+changing time zones. Frankfurter rates are reference rates, not necessarily
+the exchange rates or fees applied to an individual transaction. The service
+may revise historical rates, so converted values can change on a later run.
+
 The source-reported price may not consistently include buyer fees. Before
 modeling, exclude the original target field, `raw_json`, titles, URLs, and
 other fields that disclose the target; exclude auction-result information
@@ -63,12 +47,17 @@ together where identifiable to limit leakage.
 
 ```{python}
 import csv
+from bisect import bisect_right
 from collections import Counter
-from decimal import Decimal, InvalidOperation
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import os
+import pandas as pd
 from pathlib import Path
 import re
 import tempfile
+
+import requests
 
 # Define project root and paths for raw and processed data
 project_root = next(
@@ -84,6 +73,7 @@ output_path = project_root / "data" / "processed-data" / "enthusiast_model_targe
 
 # Define target fields and body style classes
 target_fields = ["target_price_usd", "target_transmission", "target_body_style"]
+fx_fields = ["usd_fx_rate", "usd_fx_rate_date", "usd_fx_retrieved_at", "usd_fx_source"]
 body_classes = {
     "coupe": "coupe",
     "convertible": "convertible",
@@ -93,43 +83,146 @@ body_classes = {
     "truck": "truck",
 }
 
+fx_histories = {}
+today_utc = datetime.now(timezone.utc).date()
+
+# Function to extract the reported sale date from a row, ensuring it is valid and not in the future
+def reported_sale_date(row):
+    if row["auction_end_precision"].strip().lower() not in ("date", "exact"):
+        return None
+    try:
+        sale_date = datetime.fromisoformat(row["auction_end_at"].strip().replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+    return sale_date if sale_date <= today_utc else None
+
+# Function to retrieve the historical USD exchange rate for a given currency and sale date
+def historical_usd_rate(currency, sale_date):
+
+    # verify that the currency has historical rates available
+    if currency not in fx_histories:
+        if earliest_sale_date is None or latest_sale_date is None:
+            raise ValueError("No valid foreign-currency auction dates are available.")
+        url = "https://api.frankfurter.dev/v2/rates"
+        response = requests.get(
+            url,
+            params={
+                "base": currency,
+                "quotes": "USD",
+                "from": min(date(1948, 1, 1), earliest_sale_date).isoformat(),
+                "to": latest_sale_date.isoformat(),
+            },
+            timeout=60,
+        )
+        response.raise_for_status()
+        rates = {}
+
+        # Parse the response JSON and populate the rates dictionary
+        for item in response.json(parse_float=Decimal):
+            if item["base"] != currency or item["quote"] != "USD":
+                raise ValueError(f"Unexpected currency pair returned for {currency}")
+            rate_date = date.fromisoformat(item["date"])
+            rate = Decimal(str(item["rate"]))
+            if not rate.is_finite() or rate <= 0 or rate_date > latest_sale_date:
+                raise ValueError(f"Invalid historical USD exchange rate for {currency}")
+            if rate_date in rates:
+                raise ValueError(f"Duplicate historical rate for {currency} on {rate_date}")
+            rates[rate_date] = rate
+        # Store the retrieved rates in the fx_histories dictionary for future use
+        fx_histories[currency] = {
+            "dates": sorted(rates),
+            "rates": rates,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "source": response.url,
+        }
+
+    # Ensure that at least one historical rate was retrieved
+    history = fx_histories[currency]
+    index = bisect_right(history["dates"], sale_date) - 1
+    if index < 0:
+        return None
+    rate_date = history["dates"][index]
+    return {
+        "rate": history["rates"][rate_date],
+        "date": rate_date.isoformat(),
+        "retrieved_at": history["retrieved_at"],
+        "source": history["source"],
+    }
+
 # Read raw data, validate required fields, and initialize counters for target fields
 with raw_path.open(encoding="utf-8-sig", newline="") as source:
 
-    # Initialize a temporary storage for rows
+    # Initialize a storage for rows
     reader = csv.DictReader(source)
     if reader.fieldnames is None:
         raise ValueError("The raw auction CSV has no header.")
     source_fields = reader.fieldnames
-    required = {"id", "auction_status", "price", "currency", "transmission", "body_style"}
+
+    # Validate that all required fields are present in the source CSV
+    required = {
+        "id", "auction_status", "price", "currency", "transmission", "body_style",
+        "auction_end_at", "auction_end_precision",
+    }
     missing = required.difference(source_fields)
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}")
-    if any(field in source_fields for field in target_fields):
-        raise ValueError("The raw CSV already contains one or more target columns.")
+    if any(field in source_fields for field in [*target_fields, *fx_fields]):
+        raise ValueError("The raw CSV already contains one or more derived columns.")
+
+    source_rows = list(reader)
+    sale_dates = [
+        sale_date for row in source_rows
+        if row["auction_status"].strip().lower() == "sold"
+        and row["currency"].strip().upper() in ("GBP", "EUR")
+        for sale_date in [reported_sale_date(row)]
+        if sale_date is not None
+    ]
+    earliest_sale_date = min(sale_dates) if sale_dates else None
+    latest_sale_date = max(sale_dates) if sale_dates else None
 
     # Process each row to extract target labels for price, transmission, and body style
     rows = []
     seen_ids = set()
     counts = {field: Counter() for field in target_fields}
-    for row in reader:
+    fx_unavailable = Counter()
+    for row in source_rows:
         auction_id = row["id"].strip()
         if not auction_id or auction_id in seen_ids:
             raise ValueError(f"Missing or duplicate auction ID: {auction_id!r}")
         seen_ids.add(auction_id)
 
-        # Extract and validate target labels for each field
+        # Extract and validate target labels for each field, starting with price
         price_label = ""
+        fx_details = {field: "" for field in fx_fields}
         price_text = row["price"].strip()
-        if row["auction_status"].strip().lower() == "sold" and row["currency"].strip().upper() == "USD" and price_text:
+        currency = row["currency"].strip().upper()
+        if row["auction_status"].strip().lower() == "sold" and currency in ("USD", "GBP", "EUR") and price_text:
             try:
                 price = Decimal(price_text)
             except InvalidOperation:
                 price = None
             if price is not None and price.is_finite() and price > 0:
-                price_label = price_text
+                if currency == "USD":
+                    price_label = price_text
+                else:
+                    sale_date = reported_sale_date(row)
+                    if sale_date is None:
+                        fx_unavailable["missing or invalid auction end date"] += 1
+                    else:
+                        fx = historical_usd_rate(currency, sale_date)
+                        if fx is None:
+                            fx_unavailable["no historical rate on or before the sale date"] += 1
+                        else:
+                            price_label = str((price * fx["rate"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                            fx_details = {
+                                "usd_fx_rate": str(fx["rate"]),
+                                "usd_fx_rate_date": fx["date"],
+                                "usd_fx_retrieved_at": fx["retrieved_at"],
+                                "usd_fx_source": fx["source"],
+                            }
+        row.update(fx_details)
 
-        # Assign the extracted price label to the row
+        # Assign the extracted transmission label to the row
         transmission = row["transmission"].strip().lower()
         manual = bool(re.search(r"\bmanual\b", transmission))
         automatic = bool(re.search(r"\b(?:automatic|auto)\b", transmission))
@@ -161,12 +254,14 @@ if sum(bool(counts["target_body_style"][label]) for label in body_classes.values
 # Save the processed rows to the output CSV file
 output_path.parent.mkdir(parents=True, exist_ok=True)
 temporary_path = None
+
+# Write the processed rows to a CSV file and then move it to the final output path to ensure atomicity
 try:
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", newline="", dir=output_path.parent, delete=False
     ) as output:
         temporary_path = Path(output.name)
-        writer = csv.DictWriter(output, fieldnames=[*source_fields, *target_fields])
+        writer = csv.DictWriter(output, fieldnames=[*source_fields, *target_fields, *fx_fields])
         writer.writeheader()
         writer.writerows(rows)
     os.replace(temporary_path, output_path)
@@ -174,10 +269,269 @@ finally:
     if temporary_path is not None and temporary_path.exists():
         temporary_path.unlink()
 
+# Print summary of saved rows and labeled counts
 print(f"Saved {len(rows)} rows to {output_path}")
 print(f"Regression: {len(rows) - counts['target_price_usd']['<unlabeled>']} labeled, "
       f"{counts['target_price_usd']['<unlabeled>']} unlabeled")
+for currency, history in fx_histories.items():
+    print(f"{currency} to USD: {len(history['dates'])} historical rates retrieved at {history['retrieved_at']}")
+for reason, count in fx_unavailable.items():
+    print(f"Unlabeled foreign-currency prices: {count} ({reason})")
 for field in ("target_transmission", "target_body_style"):
     print(f"{field}: {dict(counts[field])}")
 
 ```
+
+### Preparing the visualizations
+
+These charts compare the saved raw and processed files by auction ID. They
+check that the original values and set of records match before displaying
+results. Running the preceding cleaning cell again fetches historical
+exchange rates and replaces the processed CSV, so the results may change if
+the provider revises its history.
+
+```{python}
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+from IPython.display import display
+
+visualization_root = next(
+    (path for path in (Path.cwd(), *Path.cwd().parents) if (path / "_quarto.yml").is_file()),
+    None,
+)
+if visualization_root is None:
+    raise RuntimeError("Run this page from the project directory or one of its subdirectories.")
+
+# Prepare the visualization root and ensure the project directory is correctly identified
+raw_columns = [
+    "id", "auction_status", "price", "currency", "transmission", "body_style",
+    "auction_end_at", "auction_end_precision",
+]
+
+# Define the derived columns that will be used in the processed dataset
+derived_columns = ["target_price_usd", "target_transmission", "target_body_style", "usd_fx_rate"]
+raw_data = pd.read_csv(
+    visualization_root / "data" / "raw-data" / "enthusiast_model.csv",
+    usecols=raw_columns,
+    dtype="string",
+)
+
+# Load the raw and processed datasets for comparison and visualization
+clean_data = pd.read_csv(
+    visualization_root / "data" / "processed-data" / "enthusiast_model_targets.csv",
+    usecols=[*raw_columns, *derived_columns],
+    dtype="string",
+)
+
+# Validate the integrity of the raw and processed datasets before visualization
+for name, data in (("raw", raw_data), ("processed", clean_data)):
+    if data["id"].isna().any() or data["id"].str.strip().eq("").any() or data["id"].duplicated().any():
+        raise ValueError(f"The {name} dataset has missing or duplicate auction IDs.")
+
+# Ensure that the raw and processed datasets have matching auction IDs and source values
+raw_data = raw_data.set_index("id")
+clean_data = clean_data.set_index("id")
+if len(raw_data) != len(clean_data) or not raw_data.index.isin(clean_data.index).all():
+    raise ValueError("Raw and processed auction IDs differ; rerun the cleaning cell.")
+
+# Align the processed dataset with the raw dataset based on auction IDs
+clean_data = clean_data.loc[raw_data.index]
+source_columns = [column for column in raw_columns if column != "id"]
+if not raw_data[source_columns].fillna("").equals(clean_data[source_columns].fillna("")):
+    raise ValueError("Raw source values differ from the processed dataset; rerun the cleaning cell.")
+if raw_data.empty:
+    raise ValueError("No auction records are available to visualize.")
+
+# Validate the processed price targets to ensure they are numeric and positive
+price_usd = pd.to_numeric(clean_data["target_price_usd"], errors="coerce")
+valid_price = price_usd.notna() & np.isfinite(price_usd) & (price_usd > 0)
+if (clean_data["target_price_usd"].notna() & ~valid_price).any():
+    raise ValueError("The processed dataset contains an invalid USD price target.")
+print(f"Raw records: {len(raw_data):,}; processed records: {len(clean_data):,}")
+```
+
+### Managing Missing Data:
+
+The cleaning step keeps every auction record and leaves a target blank when
+its source value cannot be used. It does not impute missing values. The
+availability chart below compares populated raw fields with usable derived
+targets; the definitions differ, so a lower derived count reflects validation
+or unsupported categories, not records being deleted.
+
+A populated raw value is not necessarily a usable label: for example, an
+unsupported currency or an ambiguous transmission is left unlabeled. The
+bars therefore compare availability under different definitions rather than
+implying that cleaning filled or removed data.
+
+```{python}
+
+# Define the pairs of raw fields and their corresponding derived targets for availability analysis
+pairs = [
+    ("Sale price", "price", "target_price_usd"),
+    ("Transmission", "transmission", "target_transmission"),
+    ("Body style", "body_style", "target_body_style"),
+]
+
+# Compute availability of raw fields and derived targets
+availability = pd.DataFrame(
+    {
+        "Populated raw field": [
+            int((raw_data[raw].notna() & raw_data[raw].str.strip().ne("")).sum())
+            for _, raw, _ in pairs
+        ],
+        "Usable derived target": [int(clean_data[target].notna().sum()) for _, _, target in pairs],
+    },
+    index=[label for label, _, _ in pairs],
+)
+
+# Compute the number of unlabeled derived targets and display the availability table
+availability["Unlabeled derived target"] = len(raw_data) - availability["Usable derived target"]
+display(availability)
+ax = availability[["Populated raw field", "Usable derived target"]].plot.bar(
+    figsize=(9, 4), color=["#729fcf", "#39734d"]
+)
+
+# Plot the availability of raw fields and usable derived targets
+ax.set(
+    title="Populated raw fields and usable targets",
+    xlabel="Field or target",
+    ylabel="Auction records",
+    ylim=(0, len(raw_data) * 1.15),
+)
+for container in ax.containers:
+    ax.bar_label(container, fmt="%d", padding=3)
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.show()
+```
+
+#### Classification label availability
+
+The classification plots include unlabeled records so missing or unrecognized
+values remain visible.
+
+```{python}
+
+# Ensure that the raw and processed datasets have matching auction IDs and source values
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+# Create subplots for classification label availability
+for ax, column, title in (
+    (axes[0], "target_transmission", "Transmission target"),
+    (axes[1], "target_body_style", "Body-style target"),
+):  
+    # Fill missing values with "Unlabeled" for visualization purposes
+    clean_data[column].fillna("Unlabeled").value_counts().plot.bar(
+        ax=ax, color="#729fcf"
+    )
+
+    # Set axis labels and title for the current subplot
+    ax.set(title=title, xlabel="Derived label", ylabel="Auction records")
+    ax.tick_params(axis="x", rotation=45)
+plt.tight_layout()
+plt.show()
+```
+
+### Outlier Detection and Treatment:
+
+The price box plot below flags unusually high values for review using the
+1.5-IQR rule. These are potential outliers, not necessarily errors. However, no such step was taken to remove them, as rare vehicles may legitimately sell for more due to reasons outside the observed data (famous owner, rare trim level that is not represented by the dataset, etc.) or because of unique circumstances that are measured in the dataset (low miles, manual transmission being unpopular att the time of production, etc.). However,  such outliers could be reviewed and potentially excluded if time allowed. The plot uses a logarithmic display axis; quartiles and 1.5-IQR fences are calculated on the original USD values.
+
+```{python}
+
+# Filter valid USD prices for outlier detection
+valid_prices = price_usd[valid_price]
+if valid_prices.empty:
+    raise ValueError("No positive USD price targets are available for the box plot.")
+
+# Calculate quartiles and IQR for outlier detection
+q1, q3 = valid_prices.quantile([0.25, 0.75])
+iqr = q3 - q1
+flagged = ((valid_prices < q1 - 1.5 * iqr) | (valid_prices > q3 + 1.5 * iqr)).sum()
+
+# Print summary of flagged outliers and retain them for visualization
+print(f"Prices flagged by the 1.5-IQR rule: {flagged:,} of {len(valid_prices):,}; none removed.")
+fig, ax = plt.subplots(figsize=(6, 5))
+
+# Create a box plot to visualize potential outliers in the USD price data
+ax.boxplot(valid_prices)
+ax.set_xticks([1], ["USD sale price"])
+ax.set_yscale("log")
+ax.set(title="USD price targets: potential outliers retained", ylabel="Sale price (USD, log scale)")
+plt.tight_layout()
+plt.show()
+```
+
+### Data Type Correction and Formatting:
+
+Sale prices are validated as finite positive numbers, and recognizable
+transmission and body-style descriptions are mapped to consistent target
+labels. The output is CSV, so these labels are text; mileage and dates are
+preserved as supplied rather than standardized by this step.
+
+For price data specifically, Collecting Cars and Bring a Trailer report prices in different currencies depending on the location of the seller, the former moreso than the latter due to its British origin, so conversion to USD may be necessary for consistency. The reasons for conversion should be fairly straightforward, primarily to enable direct comparison and aggregation of prices across different auctions. 
+
+The argument could be made that such listings should have been removed entirely from the dataset due to differences in both the American and European markets, including variations in currency, pricing conventions, and auction practices. However, converting prices to a common currency allows for a more comprehensive analysis that includes a wider range of auction data.
+
+#### Currency conversion and remaining unlabeled prices
+
+The next chart shows how source currencies contribute to the price target.
+USD prices remain unchanged; valid GBP and EUR prices are converted using the
+recorded historical reference rate on or before the reported auction end
+date. Other currencies and invalid prices or dates remain unlabeled. Currency
+conversion does not make different markets directly equivalent.
+
+```{python}
+
+# Determine the outcome of each price record based on currency and conversion status
+currency = raw_data["currency"].str.strip().str.upper().fillna("Missing").replace("", "Missing")
+
+# Identify original USD prices and converted prices for further analysis
+original_usd = valid_price & currency.eq("USD")
+
+# Identify prices that are neither original USD nor converted to USD
+converted = valid_price & currency.isin(["GBP", "EUR"]) & clean_data["usd_fx_rate"].notna()
+
+# Identify prices that are unsupported or missing exchange-rate provenance
+if (valid_price & ~(original_usd | converted)).any():
+    raise ValueError("A USD target has an unsupported currency or missing exchange-rate provenance.")
+
+# Assign outcomes to each price record for visualization purposes
+price_outcome = pd.Series("Unlabeled", index=raw_data.index, dtype="string")
+price_outcome.loc[original_usd] = "Original USD"
+price_outcome.loc[converted] = "Converted to USD"
+
+# Compute the counts of each price outcome by source currency for visualization
+currency_counts = pd.crosstab(currency, price_outcome).reindex(
+    columns=["Original USD", "Converted to USD", "Unlabeled"], fill_value=0
+)
+
+# Display the counts and visualize the distribution of price outcomes by source currency
+display(currency_counts)
+ax = currency_counts.plot.bar(
+    stacked=True, figsize=(9, 4), color=["#729fcf", "#39734d", "#d18b47"]
+)
+
+# Customize the plot appearance and labels for clarity
+ax.set(
+    title="Price target outcomes by source currency",
+    xlabel="Source currency",
+    ylabel="Auction records",
+)
+plt.xticks(rotation=0)
+plt.tight_layout()
+plt.show()
+```
+
+### Normalization and Scaling:
+
+Currency conversion places supported prices in a common unit, but it does not
+adjust for inflation or normalize the price distribution. No statistical
+scaling is applied here; any model scaling should be fitted on training data.
+
+### Subsetting the Data:
+
+All rows remain in the output. Each downstream task should select records with
+its own nonmissing target rather than dropping records for all tasks at once.
