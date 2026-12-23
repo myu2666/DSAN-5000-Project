@@ -1,5 +1,104 @@
 # Final Report
 
+**Working outline:** This report is intended for a general audience. Bracketed
+items are placeholders for results and sources to be confirmed as the project
+progresses; they are not findings.
+
+## Executive Summary
+
+- **Purpose:** Explain why buyers, sellers, and market observers may want to
+  understand enthusiast-car prices.
+- **Main takeaways:** [Summarize two or three supported findings.]
+- **Practical implications:** [State what readers can reasonably do with the
+  results and identify the most important limitation.]
+
+## Introduction and Research Questions
+
+- Introduce enthusiast cars and explain why their prices may behave differently
+  from those of everyday vehicles.
+- Summarize the project's questions: how prices have changed, how they compare
+  with the broader market, which characteristics are associated with prices,
+  and whether established or emerging enthusiast-car trends can be predicted.
+- [Explain how enthusiast models were selected and acknowledge that the
+  definition is subjective.]
+
+## Data and Approach
+
+- [Describe the selected models, auction sources, collection period, and
+  number of usable records.]
+- Explain in plain language that sold-auction prices are reported in USD or
+  converted using historical exchange rates. Note that prices are nominal and
+  may not consistently include fees.
+- Introduce the US used-cars-and-trucks CPI as broader-market context, not a
+  matched sample or an average vehicle price.
+- Briefly explain the exploratory and modeling approaches used, with links to
+  technical details for readers who want more information.
+
+## Key Findings
+
+### How Have Enthusiast-Car Prices Changed?
+
+- [Summarize the observed auction-price pattern, including the relevant period
+  and sample sizes.]
+- [Insert a clear price-over-time chart.]
+
+### How Do They Compare with the Broader Market?
+
+- [Compare the rebased auction median and used-car CPI over their common
+  period, noting gaps and minimum monthly sample size.]
+- [Insert the comparison chart and monthly auction counts.]
+- Explain that the global, selected auction sample and US CPI cover different
+  populations and cannot establish a like-for-like or causal comparison.
+
+### Which Vehicle Characteristics Are Associated with Price?
+
+- [Present supported descriptive patterns, such as differences by model,
+  mileage, year, or body style, with sample sizes.]
+- [Insert a simple comparison chart.]
+- Distinguish observed associations from causes and explain important
+  differences in vehicle condition, rarity, and sample composition.
+
+### What Can the Models Tell Us?
+
+- [If completed, summarize any interpretable vehicle groupings and what they
+  do or do not reveal.]
+- [If completed, describe price-prediction results using held-out data, a
+  straightforward baseline, and an understandable measure of error.]
+- [If evaluated, explain the reliability and limitations of forecasts for
+  established versus emerging models.]
+- Clarify that transmission and body-style classification, if reported, are
+  separate tasks and do not by themselves predict prices or future trends.
+
+## Practical Implications and Recommendations
+
+- [Identify evidence-supported considerations for buyers, sellers, or market
+  analysts without presenting the results as investment advice.]
+- [Recommend next steps, such as validating comparable vehicles, gathering
+  more historical data, or monitoring model-specific changes.]
+
+## Limitations and Future Work
+
+- Discuss the selected, nonrepresentative auction sample, per-model collection
+  limits, repeated vehicles, missing information, and possible auction fees.
+- Explain the limitations of historical currency conversion, nominal prices,
+  changing sample composition, and the general-market comparison.
+- [Describe validation gaps, prediction uncertainty, and any research
+  questions the available data cannot yet answer.]
+
+## Conclusion
+
+- [Recap the strongest supported finding, its practical significance, and the
+  main caution or next step.]
+
+## Sources and Optional Appendix
+
+- [List the data sources, relevant literature, and links to technical details.]
+- [Include supporting charts or a short glossary if useful to readers.]
+
+---
+
+## Original Directions (Preserved for Reference)
+
 **Audio instructions:** 
 
 If you want, you can listen to the instructions:

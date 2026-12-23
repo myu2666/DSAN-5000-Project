@@ -1,0 +1,92 @@
+---
+title: "Unsupervised Learning"
+---
+
+## Introduction and Motivation
+
+This planned analysis explores whether selected enthusiast-car auction records
+form interpretable groups based on vehicle characteristics. These groupings
+describe the collected sample; they do not establish causal relationships,
+prove a vehicle is an enthusiast car, or forecast prices.
+
+## Data and Preparation
+
+- [Describe the processed auction dataset, observation unit, date range, and
+  records retained for analysis.]
+- [Select available characteristics such as vehicle year, mileage, body style,
+  and transmission; justify exclusions and report missingness.]
+- Normalize mileage units, address missing values and categorical variables,
+  and scale appropriate numeric features. Document all transformations and
+  evaluate how missingness affects the sample.
+- Avoid IDs, VINs, URLs, titles, raw listing text, and auction outcomes as
+  clustering features. Reserve sale price for describing clusters afterward.
+- [Explain treatment of repeated vehicles, rare categories, outliers, and
+  limitations of the selected auction sample.]
+
+## Dimensionality Reduction
+
+### Principal Component Analysis (PCA)
+
+- [Explain PCA, its inputs, scaling requirements, and component loadings.]
+- [Plot cumulative explained variance and justify the number of components;
+  visualize the first two components and interpret the strongest loadings.]
+
+### t-SNE
+
+- [Apply t-SNE to the same prepared data; compare several feasible perplexity
+  values and document random seeds and other settings.]
+- [Visualize the embeddings alongside PCA and discuss local-neighborhood
+  preservation, stability, and the limitations of interpreting distances.]
+
+### Comparison
+
+- [Compare the methods' structure preservation using appropriate diagnostics
+  and discuss interpretability and visualization trade-offs. Do not treat
+  apparent separation in a two-dimensional plot as proof of clusters.]
+
+## Clustering Methods
+
+Apply the methods to a justified, consistent feature representation; use
+dimensionality reduction for visualization unless a separate clustering
+representation is explicitly justified.
+
+### K-Means
+
+- [Explain the method, distance assumptions, inputs, and hyperparameters.]
+- [Compare candidate cluster counts using inertia, silhouette scores where
+  defined, and interpretability; document the selected configuration.]
+- [Visualize assignments and summarize cluster sizes and characteristics.]
+
+### DBSCAN
+
+- [Explain density-based grouping, noise points, and the roles of `eps` and
+  `min_samples`.]
+- [Examine neighborhood distances and compare reasonable parameter choices;
+  report cluster sizes, noise, and silhouette scores where meaningful.]
+- [Visualize assignments and discuss sensitivity to scaling and density.]
+
+### Hierarchical Clustering
+
+- [Explain agglomerative clustering, distance metrics, linkage, and how the
+  number of groups is chosen.]
+- [Compare suitable linkage and cluster-count choices; include a readable
+  dendrogram or another justified view and a cluster visualization.]
+
+## Comparison and Interpretation
+
+- [Compare cluster quality, stability, group sizes, and noise across methods,
+  noting when a metric is not applicable.]
+- [Profile clusters using vehicle attributes and, separately, sale prices and
+  existing labels; distinguish descriptive comparisons from model inputs.]
+- [Discuss sensitivity to feature choices, imputation, scaling, repeated
+  vehicles, and the nonrepresentative sample.]
+
+## Code and Reproducibility
+
+- [Add the preprocessing, dimensionality-reduction, clustering, and plotting
+  code used above, including random seeds and parameter choices.]
+
+## Conclusion
+
+- [Summarize supported patterns and practical implications in nontechnical
+  language, or explain if no stable, meaningful groups emerge.]

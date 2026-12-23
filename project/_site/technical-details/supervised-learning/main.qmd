@@ -1,0 +1,93 @@
+---
+title: "Supervised Learning"
+---
+
+## Introduction and Motivation
+
+This planned analysis compares models for three distinct tasks: predicting
+auction sale price, classifying transmission, and classifying body style.
+Classification targets satisfy separate analysis requirements; they are not
+price forecasts or predictions of auction success.
+
+## Data and Evaluation Strategy
+
+- [Describe the processed dataset, observation unit, date range, and labeled
+  sample size for each target. Filter missing targets separately for each task.]
+- Define the intended prediction time and include only information available
+  then. Exclude target-derived fields, raw listing text, titles, URLs, IDs,
+  VINs, and other direct or indirect target disclosures from predictors.
+  Exclude sale-result information for pre-sale predictions.
+- [Specify chronological training, validation, and held-out test periods and
+  proportions. Group repeated vehicles where identifiable, resolving records
+  that cross time boundaries without leaking them into evaluation.]
+- Use training-only preprocessing and feature selection inside time-aware
+  cross-validation; reserve the final test set for a single comparison.
+  [Document class coverage and what to do if a split lacks a target class.]
+
+## Preprocessing and Feature Selection
+
+- [Assess candidate features and missingness for each task; explain why each
+  selected feature is available at prediction time and relevant.]
+- Impute missing predictors, encode categorical variables, and scale numeric
+  features where needed using pipelines fitted only on training data.
+- For classification, exclude the source field used to create the target and
+  any equivalent feature that directly reveals it. For price regression,
+  exclude original prices, currencies and exchange-rate fields that reveal the
+  outcome; justify any remaining timing or market-context features.
+- [Describe feature-selection methods and compare selected features across
+  tasks, including sensitivity to missingness and rare categories.]
+
+## Regression: USD Sale Price
+
+- **Target:** Positive `target_price_usd` for eligible sold auctions.
+- **Methods:** [Compare a simple training-set median baseline with an
+  interpretable regression model and a nonlinear model; justify choices and
+  tuning.]
+- **Evaluation:** [Report held-out MAE, RMSE, and R-squared, with a
+  predicted-versus-actual plot and residual analysis. Interpret errors in
+  dollars and examine performance across time and vehicle groups.]
+- **Interpretation:** [Discuss uncertainty, outliers, leakage checks, and
+  whether results support individual price estimation rather than forecasting
+  future market trends.]
+
+## Binary Classification: Transmission
+
+- **Target:** `target_transmission`, manual versus automatic; exclude
+  unlabeled records.
+- **Methods:** [Compare a majority-class baseline, logistic regression, and
+  another appropriate classifier.]
+- **Evaluation:** [Report class counts, accuracy, precision, recall, F1,
+  ROC-AUC where defined, a confusion matrix, and ROC curves.]
+- **Interpretation:** [Discuss class imbalance, ambiguous source labels,
+  leakage prevention, and the limitations of this descriptive task.]
+
+## Multiclass Classification: Body Style
+
+- **Target:** `target_body_style` among the available labeled classes; exclude
+  unlabeled records.
+- **Methods:** [Compare a majority-class baseline, a multinomial linear
+  classifier, and another appropriate classifier.]
+- **Evaluation:** [Report class counts, a confusion matrix, per-class
+  precision and recall, and macro and micro F1. Note absent or rare classes.]
+- **Interpretation:** [Discuss which classes are confused, label quality, and
+  restrictions on interpreting results outside the sample.]
+
+## Model Comparison and Limitations
+
+- [Compare each task's models against its own baseline using the same splits
+  and metrics; report validation choices and held-out results separately.]
+- [Explain the impact of selected models, missing data, repeated vehicles,
+  historical exchange rates, and changing sample composition.]
+- [Distinguish individual auction-price prediction from future trend
+  forecasting. Describe additional data and time-based validation needed to
+  evaluate established and emerging enthusiast-car trends.]
+
+## Code and Reproducibility
+
+- [Add data preparation, split construction, modeling pipelines, tuning,
+  evaluation, and visualization code, with seeds and configuration recorded.]
+
+## Conclusion
+
+- [Summarize supported results, practical implications, and remaining
+  uncertainty without claiming performance before the analyses are run.]

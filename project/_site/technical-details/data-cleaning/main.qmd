@@ -1,13 +1,6 @@
 ---
 title: "Data Cleaning"
 ---
-General comments:
-Iterative Process: Data cleaning is often not a one-time process. As your analysis progresses, you may need to revisit the cleaning phase, and re-run the code, to adjust to new insights or requirements.
-Clarity and Reproducibility: Ensure your documentation is clear and thorough. Others should be able to follow your steps and achieve the same results.
-Visualizations: Use before-and-after visualizations to illustrate the impact of your cleaning steps, making the process more intuitive and transparent.
-By the end of this phase, your cleaned data should be well-documented and ready for further stages, such as Exploratory Data Analysis (EDA) and Machine Learning.
-
-
 ## Data Cleaning:
 
 Because much of the data taken from the Old Cars Data auctions API may contain inconsistencies, missing values, and varying formats, careful data cleaning is essential to ensure the reliability and accuracy of subsequent analyses. In particular is the many different ways in which auction data can be reported, including variations in price, mileage, and vehicle descriptions. Much of the data reported is either redundant or unnecessary for the purposes of this project's focus. Data cleaning may be revisited should the project requirements or analysis goals change over time.
@@ -16,33 +9,15 @@ Because much of the data taken from the Old Cars Data auctions API may contain i
 
 The following step preserves the raw auction CSV and writes a separate target dataset. It defines:
 
-- **Regression:** `target_price_usd`, the positive source-reported sale price
-  for sold auctions in USD, including GBP and EUR prices converted using the
-  historical [Frankfurter reference rate](https://frankfurter.dev/) on the
-  reported auction end date, or the most recent available earlier rate.
-  Each converted row records the rate, its date, retrieval time, and source.
-  Original prices and currencies remain unchanged. Other currencies, invalid
-  prices, and foreign-currency sales without a usable, nonfuture date or rate
-  remain unlabeled.
-- **Binary classification:** `target_transmission`, manual or automatic.
-  Missing, ambiguous, and semi-automatic values remain unlabeled.
-- **Multiclass classification:** `target_body_style`, one of coupe, convertible,
-  sedan, hatchback, SUV/crossover, or truck, using exact case-insensitive
-  matches. Other or missing descriptions remain unlabeled.
+- **Regression:** `target_price_usd`, the positive source-reported sale price for sold auctions in USD, including supported non-USD currencies converted using the historical [Frankfurter reference rate](https://frankfurter.dev/) on the reported auction end date, or the most recent available earlier rate. Each converted row records the rate, its date, retrieval time, and source. Original prices and currencies remain unchanged. Missing or unsupported currencies, invalid prices, and foreign-currency sales without a usable, nonfuture date or rate remain unlabeled.
+- **Binary classification:** `target_transmission`, manual or automatic. Missing, ambiguous, and semi-automatic values remain unlabeled.
+- **Multiclass classification:** `target_body_style`, one of coupe, convertible, sedan, hatchback, SUV/crossover, or truck, using exact but case-insensitive matches. Other or missing descriptions remain unlabeled.
 
-The targets answer different questions: predicting transmission or body style
-is not itself a price forecast. The CSV retains all rows, with blank targets
-where a particular outcome is unavailable; filter separately for each task.
+The CSV retains all rows, with blank targets where a particular outcome is unavailable; filter separately for each task.
 
-The date is taken from the reported `auction_end_at` calendar date without
-changing time zones. Frankfurter rates are reference rates, not necessarily
-the exchange rates or fees applied to an individual transaction. The service
-may revise historical rates, so converted values can change on a later run.
+The date is taken from the reported `auction_end_at` calendar date without changing time zones. Frankfurter rates are reference rates, not necessarily the exchange rates or fees applied to an individual transaction. The service may revise historical rates, so converted values can change on a later run.
 
-The source-reported price may not consistently include buyer fees. Before
-modeling, exclude the original target field, `raw_json`, titles, URLs, and
-other fields that disclose the target; exclude auction-result information
-when predicting before the sale. Split by time and keep repeated vehicles
+The source-reported price may not consistently include buyer fees, as many auctions report only the hammer price. Before modeling, exclude the original target field, `raw_json`, titles, URLs, and other fields that disclose the target; exclude auction-result information when predicting before the sale. Split by time and keep repeated vehicles
 together where identifiable to limit leakage.
 
 ```{python}
@@ -84,6 +59,7 @@ body_classes = {
 }
 
 fx_histories = {}
+supported_currencies = None
 today_utc = datetime.now(timezone.utc).date()
 
 # Function to extract the reported sale date from a row, ensuring it is valid and not in the future
@@ -95,6 +71,20 @@ def reported_sale_date(row):
     except ValueError:
         return None
     return sale_date if sale_date <= today_utc else None
+
+# Function to check if a currency is supported and has historical rates available
+def currency_is_supported(currency):
+    global supported_currencies
+    if supported_currencies is None:
+        response = requests.get(
+            "https://api.frankfurter.dev/v2/currencies",
+            params={"scope": "all"},
+            timeout=60,
+        )
+        response.raise_for_status()
+        supported_currencies = {item["iso_code"] for item in response.json()}
+    return currency in supported_currencies
+
 
 # Function to retrieve the historical USD exchange rate for a given currency and sale date
 def historical_usd_rate(currency, sale_date):
@@ -173,7 +163,7 @@ with raw_path.open(encoding="utf-8-sig", newline="") as source:
     sale_dates = [
         sale_date for row in source_rows
         if row["auction_status"].strip().lower() == "sold"
-        and row["currency"].strip().upper() in ("GBP", "EUR")
+        and row["currency"].strip().upper() != "USD"
         for sale_date in [reported_sale_date(row)]
         if sale_date is not None
     ]
@@ -196,18 +186,27 @@ with raw_path.open(encoding="utf-8-sig", newline="") as source:
         fx_details = {field: "" for field in fx_fields}
         price_text = row["price"].strip()
         currency = row["currency"].strip().upper()
-        if row["auction_status"].strip().lower() == "sold" and currency in ("USD", "GBP", "EUR") and price_text:
+        if row["auction_status"].strip().lower() == "sold" and price_text:
             try:
                 price = Decimal(price_text)
             except InvalidOperation:
                 price = None
+            
+            # Begin processing only if the price is valid and positive
+            # Else if there is a valid non-USD currency, attempt to convert to USD using historical rates
             if price is not None and price.is_finite() and price > 0:
                 if currency == "USD":
                     price_label = price_text
+                # Check if the currency is missing or unsupported before attempting conversion. 
+                # Note all missing currency values accounted for and stored for possible later review.
+                elif not currency:
+                    fx_unavailable["missing source currency"] += 1
                 else:
                     sale_date = reported_sale_date(row)
                     if sale_date is None:
                         fx_unavailable["missing or invalid auction end date"] += 1
+                    elif not currency_is_supported(currency):
+                        fx_unavailable[f"unsupported currency {currency}"] += 1
                     else:
                         fx = historical_usd_rate(currency, sale_date)
                         if fx is None:
@@ -228,6 +227,7 @@ with raw_path.open(encoding="utf-8-sig", newline="") as source:
         automatic = bool(re.search(r"\b(?:automatic|auto)\b", transmission))
         semi_automatic = bool(re.search(r"\bsemi[\s-]*automatic\b", transmission))
         transmission_label = ""
+        # Determine removal of ambiguous transmission labels
         if not semi_automatic and manual != automatic:
             transmission_label = "manual" if manual else "automatic"
 
@@ -437,7 +437,7 @@ plt.show()
 ### Outlier Detection and Treatment:
 
 The price box plot below flags unusually high values for review using the
-1.5-IQR rule. These are potential outliers, not necessarily errors. However, no such step was taken to remove them, as rare vehicles may legitimately sell for more due to reasons outside the observed data (famous owner, rare trim level that is not represented by the dataset, etc.) or because of unique circumstances that are measured in the dataset (low miles, manual transmission being unpopular att the time of production, etc.). However,  such outliers could be reviewed and potentially excluded if time allowed. The plot uses a logarithmic display axis; quartiles and 1.5-IQR fences are calculated on the original USD values.
+1.5-IQR rule. These are potential outliers, not necessarily errors. However, no steps were taken to remove them, as rare vehicles may legitimately sell for more due to reasons outside the observed data (famous owner, rare trim level that is not represented by the dataset, etc.) or because of unique circumstances that are measured in the dataset (low miles, manual transmission being unpopular att the time of production, etc.). However,  such outliers could be reviewed and potentially excluded if time had allowed. The plot uses a logarithmic display axis; quartiles and 1.5-IQR fences are calculated on the original USD values.
 
 ```{python}
 
@@ -471,17 +471,14 @@ transmission and body-style descriptions are mapped to consistent target
 labels. The output is CSV, so these labels are text; mileage and dates are
 preserved as supplied rather than standardized by this step.
 
-For price data specifically, Collecting Cars and Bring a Trailer report prices in different currencies depending on the location of the seller, the former moreso than the latter due to its British origin, so conversion to USD may be necessary for consistency. The reasons for conversion should be fairly straightforward, primarily to enable direct comparison and aggregation of prices across different auctions. 
+For price data specifically, several sources, most notably Collecting Cars and Bring a Trailer report prices in different currencies depending on the location of the seller, so conversion to USD is necessary for consistency. The reasons for conversion should be fairly straightforward, primarily to enable direct comparison and aggregation of prices across different auctions. 
 
 The argument could be made that such listings should have been removed entirely from the dataset due to differences in both the American and European markets, including variations in currency, pricing conventions, and auction practices. However, converting prices to a common currency allows for a more comprehensive analysis that includes a wider range of auction data.
 
 #### Currency conversion and remaining unlabeled prices
 
 The next chart shows how source currencies contribute to the price target.
-USD prices remain unchanged; valid GBP and EUR prices are converted using the
-recorded historical reference rate on or before the reported auction end
-date. Other currencies and invalid prices or dates remain unlabeled. Currency
-conversion does not make different markets directly equivalent.
+USD prices remain unchanged; six supported non-USD currencies, Australian Dollars, Swiss Francs, Euros, British Pounds, Hong Kong Dollars, and New Zealand Dollars, are converted using the corresponding recorded historical reference rate on or just before the reported auction end date. Missing or unsupported currencies and invalid prices or dates remain unlabeled. Currency conversion does not make different markets directly equivalent.
 
 ```{python}
 
@@ -491,8 +488,12 @@ currency = raw_data["currency"].str.strip().str.upper().fillna("Missing").replac
 # Identify original USD prices and converted prices for further analysis
 original_usd = valid_price & currency.eq("USD")
 
-# Identify prices that are neither original USD nor converted to USD
-converted = valid_price & currency.isin(["GBP", "EUR"]) & clean_data["usd_fx_rate"].notna()
+# Identify converted non-USD prices with a valid exchange rate
+fx_rate = pd.to_numeric(clean_data["usd_fx_rate"], errors="coerce")
+converted = (
+    valid_price & ~currency.isin(["USD", "Missing"])
+    & fx_rate.notna() & np.isfinite(fx_rate) & (fx_rate > 0)
+)
 
 # Identify prices that are unsupported or missing exchange-rate provenance
 if (valid_price & ~(original_usd | converted)).any():
@@ -527,11 +528,8 @@ plt.show()
 
 ### Normalization and Scaling:
 
-Currency conversion places supported prices in a common unit, but it does not
-adjust for inflation or normalize the price distribution. No statistical
-scaling is applied here; any model scaling should be fitted on training data.
+Currency conversion places supported prices in a common unit, but it does not adjust for inflation or normalize the price distribution. No scaling is applied here.
 
 ### Subsetting the Data:
 
-All rows remain in the output. Each downstream task should select records with
-its own nonmissing target rather than dropping records for all tasks at once.
+All rows remain in the output. Each downstream task should select records with its own nonmissing target rather than dropping records for all tasks at once.
