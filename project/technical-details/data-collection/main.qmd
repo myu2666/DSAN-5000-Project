@@ -33,6 +33,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from dotenv import load_dotenv
 
 import requests
 
@@ -77,6 +78,7 @@ fields = [
 ]
 
 # Get the API key from the environment variable and validate it
+load_dotenv()
 api_key = os.environ.get("OCD_API_KEY")
 
 # Raise an error if the API key is not set
