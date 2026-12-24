@@ -2,99 +2,9 @@
 title: "Supervised Learning"
 ---
 
-## Introduction and Motivation
+## Data Preprocessing and Leakage Controls
 
-This planned analysis compares models for three distinct tasks: predicting
-auction sale price, classifying transmission, and classifying body style.
-Classification targets satisfy separate analysis requirements; they are not
-price forecasts or predictions of auction success.
-
-## Data and Evaluation Strategy
-
-- [Describe the processed dataset, observation unit, date range, and labeled
-  sample size for each target. Filter missing targets separately for each task.]
-- Define the intended prediction time and include only information available
-  then. Exclude target-derived fields, raw listing text, titles, URLs, IDs,
-  VINs, and other direct or indirect target disclosures from predictors.
-  Exclude sale-result information for pre-sale predictions.
-- [Specify chronological training, validation, and held-out test periods and
-  proportions. Group repeated vehicles where identifiable, resolving records
-  that cross time boundaries without leaking them into evaluation.]
-- Use training-only preprocessing and feature selection inside time-aware
-  cross-validation; reserve the final test set for a single comparison.
-  [Document class coverage and what to do if a split lacks a target class.]
-
-## Preprocessing and Feature Selection
-
-- [Assess candidate features and missingness for each task; explain why each
-  selected feature is available at prediction time and relevant.]
-- Impute missing predictors, encode categorical variables, and scale numeric
-  features where needed using pipelines fitted only on training data.
-- For classification, exclude the source field used to create the target and
-  any equivalent feature that directly reveals it. For price regression,
-  exclude original prices, currencies and exchange-rate fields that reveal the
-  outcome; justify any remaining timing or market-context features.
-- [Describe feature-selection methods and compare selected features across
-  tasks, including sensitivity to missingness and rare categories.]
-
-## Regression: USD Sale Price
-
-- **Target:** Positive `target_price_usd` for eligible sold auctions.
-- **Methods:** [Compare a simple training-set median baseline with an
-  interpretable regression model and a nonlinear model; justify choices and
-  tuning.]
-- **Evaluation:** [Report held-out MAE, RMSE, and R-squared, with a
-  predicted-versus-actual plot and residual analysis. Interpret errors in
-  dollars and examine performance across time and vehicle groups.]
-- **Interpretation:** [Discuss uncertainty, outliers, leakage checks, and
-  whether results support individual price estimation rather than forecasting
-  future market trends.]
-
-## Binary Classification: Transmission
-
-- **Target:** `target_transmission`, manual versus automatic; exclude
-  unlabeled records.
-- **Methods:** [Compare a majority-class baseline, logistic regression, and
-  another appropriate classifier.]
-- **Evaluation:** [Report class counts, accuracy, precision, recall, F1,
-  ROC-AUC where defined, a confusion matrix, and ROC curves.]
-- **Interpretation:** [Discuss class imbalance, ambiguous source labels,
-  leakage prevention, and the limitations of this descriptive task.]
-
-## Multiclass Classification: Body Style
-
-- **Target:** `target_body_style` among the available labeled classes; exclude
-  unlabeled records.
-- **Methods:** [Compare a majority-class baseline, a multinomial linear
-  classifier, and another appropriate classifier.]
-- **Evaluation:** [Report class counts, a confusion matrix, per-class
-  precision and recall, and macro and micro F1. Note absent or rare classes.]
-- **Interpretation:** [Discuss which classes are confused, label quality, and
-  restrictions on interpreting results outside the sample.]
-
-## Model Comparison and Limitations
-
-- [Compare each task's models against its own baseline using the same splits
-  and metrics; report validation choices and held-out results separately.]
-- [Explain the impact of selected models, missing data, repeated vehicles,
-  historical exchange rates, and changing sample composition.]
-- [Distinguish individual auction-price prediction from future trend
-  forecasting. Describe additional data and time-based validation needed to
-  evaluate established and emerging enthusiast-car trends.]
-
-## Code and Reproducibility
-
-- [Add data preparation, split construction, modeling pipelines, tuning,
-  evaluation, and visualization code, with seeds and configuration recorded.]
-
-## Conclusion
-
-- [Summarize supported results, practical implications, and remaining
-  uncertainty without claiming performance before the analyses are run.]
-
-## Data and Leakage Controls
-
-The following draft predicts an individual sold-auction outcome using characteristics that could be known before the sale: reported make, vehicle year, normalized mileage, and drivetrain. These four features are selected explicitly for all three tasks. They do not include price, transmission, body style, result status, listing text, currency, identifiers, or auction date. Make and drivetrain can still be strongly associated with the classification labels; these tasks should not be mistaken for price forecasts.
+The following analysis predicts an individual sold-auction outcome using characteristics that could be known before the sale: reported make, vehicle year, normalized mileage, and drivetrain. These four features are selected explicitly for all three tasks. They do not include price, transmission, body style, result status, listing text, currency, identifiers, or auction date. Make and drivetrain can still be strongly associated with the classification labels; these tasks should not be mistaken for price forecasts.
 
 The auction end date is used only for chronological splitting and to validate vehicle year. This is a retrospective proxy for a pre-sale date, not a feature or a guarantee that every listing attribute was known at listing time. Rows with missing dates or targets are excluded separately per task. Known VINs occurring in later partitions are removed from earlier partitions; missing or inconsistent VINs can still allow repeated vehicles across partitions.
 
@@ -119,6 +29,7 @@ from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+# Set random seed and define project root
 SEED = 42
 root = next(
     (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "_quarto.yml").is_file()),
@@ -126,6 +37,8 @@ root = next(
 )
 if root is None:
     raise RuntimeError("Run from the project directory or a subdirectory.")
+
+# Load the cleaned data and validate required columns
 data_path = root / "data" / "processed-data" / "enthusiast_model_targets.csv"
 data = pd.read_csv(data_path, low_memory=False)
 required = [
@@ -133,30 +46,45 @@ required = [
     "drivetrain", "listing_make", "target_price_usd", "target_transmission",
     "target_body_style",
 ]
+
+# Check for missing required columns and validate auction IDs
 missing = set(required) - set(data.columns)
 if missing:
     raise ValueError(f"Missing columns: {sorted(missing)}")
 if data.empty or data["id"].isna().any() or data["id"].duplicated().any():
     raise ValueError("Auction IDs must be present and unique.")
 
+# Preprocess auction date
 data["auction_date"] = pd.to_datetime(
     data["auction_end_at"].astype("string").str[:10], errors="coerce"
 )
+
+# Preprocess vehicle year
 year = pd.to_numeric(data["year"], errors="coerce")
 data["vehicle_year"] = year.where(
     (year >= 1900) & (year <= data["auction_date"].dt.year + 1)
 )
+
+# Preprocess mileage
 mileage = pd.to_numeric(data["mileage"], errors="coerce")
 unit = data["mileage_unit"].astype("string").str.strip().str.lower()
 data["mileage_miles"] = (mileage * unit.map({"mi": 1.0, "km": 0.621371})).where(
     np.isfinite(mileage) & (mileage > 0)
 )
+
+# Preprocess drivetrain and listing make
 for column in ["listing_make", "drivetrain"]:
     data[column] = data[column].fillna("Unknown").astype(str).str.strip()
     data.loc[data[column].eq(""), column] = "Unknown"
+
+# Preprocess VIN group
 data["vin_group"] = data["vin"].astype("string").str.strip().str.upper().replace("", pd.NA)
+
+# Preprocess target price
 data["price_target"] = pd.to_numeric(data["target_price_usd"], errors="coerce")
 data.loc[~np.isfinite(data["price_target"]) | (data["price_target"] <= 0), "price_target"] = np.nan
+
+# Define features for modeling
 features = ["vehicle_year", "mileage_miles", "listing_make", "drivetrain"]
 print(f"Auction records: {len(data):,}; records without usable date: {data['auction_date'].isna().sum():,}")
 display(data[features + ["price_target", "target_transmission", "target_body_style"]].isna().sum().to_frame("Missing"))
@@ -164,33 +92,75 @@ display(data[features + ["price_target", "target_transmission", "target_body_sty
 
 ### Splits, preprocessing, and model selection
 
-Each task uses the first 70% of distinct auction dates for training, the next 15% for validation, and the final 15% for testing; proportions refer to distinct dates, not exact row counts. VIN overlap is removed from earlier partitions, retaining the later observation. Within training, three expanding time folds tune two small hyperparameter grids, again removing VIN overlap. Classes absent from a fold's training data or the outer training set are mreported and retained in validation or test evaluation: the models cannot predict them. Folds with fewer than two training classes are skipped. The validation set selects between fitted candidate models; the untouched test set evaluates only the selected model and the baseline.
+Each task uses the first 70% of distinct auction dates for training, the next 15% for validation, and the final 15% for testing; proportions refer to distinct dates, not exact row counts. VIN overlap is removed from earlier partitions, retaining the later observation. Within training, three expanding time folds tune two small hyperparameter grids, again removing VIN overlap. Classes absent from a fold's training data or the outer training set are reported and retained in validation or test evaluation: the models cannot predict them. Folds with fewer than two training classes are skipped. The validation set selects between fitted candidate models; the untouched test set evaluates only the selected model and the baseline.
 
-Median imputation, standardization, and one-hot encoding are fitted inside each training fold. Ridge and logistic regression are interpretable linear baselines; random forests allow nonlinear interactions. These are exploratory comparisons, not a guarantee of generalization to future unseen models.
+Median imputation, standardization, and one-hot encoding are fitted inside each training fold. Missing make and drivetrain are represented as `Unknown`, and previously unseen categories are ignored by the encoder. Keeping these steps inside the pipeline prevents validation and test observations from determining imputation values or scaling.
+
+#### Candidate models and tuning
+
+- **Price:** A median-price baseline provides a simple reference. Ridge
+regression estimates a regularized linear relationship, while a random forest averages decision trees that can capture nonlinear patterns and
+interactions. Ridge is tested with `alpha` values of 1 and 10; the forest
+uses 60 trees and tests minimum leaf sizes of 3 and 10.
+- **Transmission and body style:** A majority-class baseline always predicts
+the most frequent training class. Logistic regression provides a linear
+classifier; a random forest provides a nonlinear alternative. Logistic
+regression tests `C` values of 0.1 and 1, and each forest tests the same
+tree and leaf settings as the price model.
+
+For each candidate, three expanding chronological folds within the training period select its hyperparameter setting. The price grid uses negative MAE as its cross-validation score, so a value closer to zero is better. Both classification grids use macro F1, which averages class-specific F1 scores and gives each represented class equal weight. If a later fold contains a class absent from its training portion, the code reports it and retains those records in scoring; that model cannot predict the unseen class.
+
+The best-tuned candidates are then compared on the separate validation period: lowest MAE for price and highest macro F1 for classification. The selected candidate remains fitted on the training data and is compared with its simple baseline on the later held-out test period; validation data are not added to training. This small search compares a few plausible options, not every possible model or hyperparameter.
+
+#### Selection in the current run
+
+| Task | Linear-model validation score | Forest validation score | Selected |
+|---|---:|---:|---|
+| Price | Ridge MAE: $48,052 | MAE: $38,366 | Random forest |
+| Transmission | Logistic macro F1: 0.824 | Macro F1: 0.882 | Random forest |
+| Body style | Logistic macro F1: 0.593 | Macro F1: 0.654 | Random forest |
+
+For all three forests, the selected minimum leaf size was 3. The forest's transmission and body-style cross-validation scores were slightly lower than the corresponding logistic-regression scores, but selection between model families used the separate validation period.
 
 ```{python}
+
+# Helper functions for VIN overlap removal and task splits
 def without_later_vins(earlier, later):
     later_vins = later["vin_group"].dropna().unique()
     return earlier.loc[~earlier["vin_group"].isin(later_vins)].copy()
 
-
+# Function to split data into training, validation, and test sets based on auction dates
 def task_splits(target, allowed=None):
+
+    # Filter eligible records based on target and allowed classes
     eligible = data.dropna(subset=["auction_date", target]).copy()
     if allowed is not None:
         eligible = eligible[eligible[target].isin(allowed)].copy()
+    
+    # Sort eligible records by auction date
     eligible = eligible.sort_values("auction_date").reset_index(drop=True)
     dates = np.sort(eligible["auction_date"].unique())
     if len(dates) < 10:
         raise ValueError(f"Insufficient distinct auction dates for {target}.")
+
+    # Determine split points for training, validation, and test sets
     first, second = int(len(dates) * 0.70), int(len(dates) * 0.85)
+
+    # Split eligible records into training, validation, and test sets
     train = eligible[eligible["auction_date"] < dates[first]].copy()
+
+    # Create validation and test sets based on auction dates
     validation = eligible[(eligible["auction_date"] >= dates[first]) & (eligible["auction_date"] < dates[second])].copy()
+
+    # Apply VIN overlap removal to ensure no VIN appears in multiple splits
     test = eligible[eligible["auction_date"] >= dates[second]].copy()
     validation = without_later_vins(validation, test)
     train = without_later_vins(train, pd.concat([validation, test]))
     if min(len(train), len(validation), len(test)) == 0:
         raise ValueError(f"Empty partition after VIN overlap removal for {target}.")
     print(f"\n{target}: {len(eligible)} eligible records; train={len(train)}, validation={len(validation)}, test={len(test)}")
+
+    # Print date ranges for each split
     for name, part in [("train", train), ("validation", validation), ("test", test)]:
         print(f"{name}: {part['auction_date'].min().date()} to {part['auction_date'].max().date()}")
     if allowed is not None:
@@ -204,31 +174,46 @@ def task_splits(target, allowed=None):
                 print(f"WARNING: {name} has classes not seen in training: {sorted(unseen)}")
     return train.reset_index(drop=True), validation.reset_index(drop=True), test.reset_index(drop=True)
 
-
+# Function to generate time-based folds for cross-validation
 def time_folds(train, target, classification):
+
+    # Generate time-based folds for cross-validation
     dates = np.sort(train["auction_date"].unique())
     folds = []
+
+    # Create time-based splits
     for earlier, later in TimeSeriesSplit(n_splits=3).split(dates):
+
+        # Determine training and holdout sets based on auction dates
         fit = train[train["auction_date"].isin(dates[earlier])]
         hold = train[train["auction_date"].isin(dates[later])]
         fit = without_later_vins(fit, hold)
+
+        # Skip folds with empty training or holdout sets
         if fit.empty or hold.empty:
             print(f"Skipping empty time fold for {target}.")
             continue
+        
+        # Check for classification-specific conditions in the training and holdout sets
         if classification:
             if len(fit[target].unique()) < 2:
                 print(f"Skipping time fold with fewer than two training classes for {target}.")
                 continue
+
+            # Report holdout classes not seen in training
             unseen = set(hold[target]) - set(fit[target])
             if unseen:
                 print(f"WARNING: time fold has classes not seen in training for {target}: {sorted(unseen)}")
+
         folds.append((fit.index.to_numpy(), hold.index.to_numpy()))
     if len(folds) < 2:
         raise ValueError(f"Fewer than two usable chronological folds for {target}.")
     return folds
 
-
+# Function to create a machine learning pipeline with preprocessing and model steps
 def make_pipeline(model):
+
+    # Define preprocessing steps for numeric and categorical features
     preparation = ColumnTransformer([
         ("numeric", Pipeline([
             ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
@@ -276,25 +261,41 @@ def run_task(target, candidates, classification=False, allowed=None):
 The baseline always predicts the training median. Cross-validation and validation select a candidate by mean absolute error (MAE); lower is better. The test comparison reports MAE, root mean squared error (RMSE), and R-squared. Cross-validation scores are negative MAE, so values closer to zero are better. A large RMSE relative to MAE can indicate unusually large errors.
 
 ```{python}
+
+# Define features for regression
 regression_candidates = {
     "Ridge": (Ridge(), {"model__alpha": [1.0, 10.0]}),
     "Random forest": (RandomForestRegressor(n_estimators=60, random_state=SEED, n_jobs=1),
                       {"model__min_samples_leaf": [3, 10]}),
 }
+
+# Run regression task with defined candidates
 reg_train, reg_val, reg_test, reg_model, reg_baseline = run_task(
     "price_target", regression_candidates
 )
+
+# Evaluate regression models on the test set
 reg_results = []
 for name, model in [("Median baseline", reg_baseline), ("Selected model", reg_model)]:
+
+    # Make predictions on the test set
     pred = model.predict(reg_test[features])
+
+    # Compute evaluation metrics for the test set
     reg_results.append({
         "model": name, "MAE (USD)": mean_absolute_error(reg_test["price_target"], pred),
         "RMSE (USD)": np.sqrt(mean_squared_error(reg_test["price_target"], pred)),
         "R-squared": r2_score(reg_test["price_target"], pred),
     })
+
+# Visualize regression predictions and residuals
 display(pd.DataFrame(reg_results).set_index("model"))
+
+# Prepare actual and predicted values for visualization
 actual = reg_test["price_target"]
 predicted = reg_model.predict(reg_test[features])
+
+# Create scatter plots for predictions and residuals
 fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 axes[0].scatter(actual, predicted, alpha=0.4, s=15)
 limit = max(actual.max(), predicted.max())
@@ -312,20 +313,30 @@ plt.show()
 The baseline predicts the most common training class. Tune and select classifiers by macro F1, which gives each class equal weight. The test table also reports manual-class precision, recall, F1, accuracy, and ROC-AUC when both classes are present.
 
 ```{python}
+
+# Run classification task with defined candidates
 classification_candidates = {
     "Logistic regression": (LogisticRegression(max_iter=2000, random_state=SEED),
                             {"model__C": [0.1, 1.0]}),
     "Random forest": (RandomForestClassifier(n_estimators=60, random_state=SEED, n_jobs=1),
                       {"model__min_samples_leaf": [3, 10]}),
 }
+
+# Evaluate classification models on the test set
 bin_train, bin_val, bin_test, bin_model, bin_baseline = run_task(
     "target_transmission", classification_candidates, classification=True,
     allowed=["manual", "automatic"],
 )
+
+# Compute evaluation metrics for the classification task
 binary_results = []
 for name, model in [("Majority baseline", bin_baseline), ("Selected model", bin_model)]:
+
+    # Make predictions on the test set
     pred = model.predict(bin_test[features])
     scores = model.predict_proba(bin_test[features])[:, list(model.classes_).index("manual")]
+
+    # Compute evaluation metrics for the test set
     binary_results.append({
         "model": name, "accuracy": accuracy_score(bin_test["target_transmission"], pred),
         "precision (manual)": precision_score(bin_test["target_transmission"], pred, pos_label="manual", zero_division=0),
@@ -334,8 +345,12 @@ for name, model in [("Majority baseline", bin_baseline), ("Selected model", bin_
         "ROC-AUC": roc_auc_score(bin_test["target_transmission"].eq("manual"), scores)
         if bin_test["target_transmission"].nunique() == 2 else np.nan,
     })
+
+# Display evaluation results for the classification task
 display(pd.DataFrame(binary_results).set_index("model"))
 fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+# Visualize confusion matrix and ROC curve for the selected model
 ConfusionMatrixDisplay.from_estimator(bin_model, bin_test[features], bin_test["target_transmission"], ax=axes[0])
 if bin_test["target_transmission"].nunique() == 2:
     scores = bin_model.predict_proba(bin_test[features])[:, list(bin_model.classes_).index("manual")]
@@ -352,11 +367,17 @@ plt.show()
 The same candidates are compared against the majority baseline. Macro F1 weights each class equally, while micro F1 summarizes individual predictions. The per-class report and confusion matrix expose poor performance on rarer styles that an aggregate score can conceal.
 
 ```{python}
+
+# Run body-style classification task and evaluate models on the test set
 body_train, body_val, body_test, body_model, body_baseline = run_task(
     "target_body_style", classification_candidates, classification=True,
     allowed=["coupe", "convertible", "sedan", "hatchback", "suv/crossover", "truck"],
 )
+
+# Compute evaluation metrics for the body-style classification task
 body_results = []
+
+# Evaluate each model on the test set and collect results
 for name, model in [("Majority baseline", body_baseline), ("Selected model", body_model)]:
     pred = model.predict(body_test[features])
     body_results.append({
@@ -364,9 +385,13 @@ for name, model in [("Majority baseline", body_baseline), ("Selected model", bod
         "macro F1": f1_score(body_test["target_body_style"], pred, average="macro", zero_division=0),
         "micro F1": f1_score(body_test["target_body_style"], pred, average="micro", zero_division=0),
     })
+
+# Display evaluation results for the body-style classification task
 display(pd.DataFrame(body_results).set_index("model"))
 body_pred = body_model.predict(body_test[features])
 print(classification_report(body_test["target_body_style"], body_pred, zero_division=0))
+
+# Visualize confusion matrix for the body-style classification task
 fig, ax = plt.subplots(figsize=(8, 6))
 ConfusionMatrixDisplay.from_predictions(
     body_test["target_body_style"], body_pred, ax=ax, xticks_rotation=45
@@ -376,16 +401,36 @@ plt.tight_layout()
 plt.show()
 ```
 
-## Interpreting
 
+## Model Performance Summary
 
+The following results are from the current date-based held-out test sets. Each task has a different eligible sample and split, so scores should be compared with the baseline for the same task, not across tasks.
 
-### Snapshots
+| Task | Test records | Baseline | Selected random forest |
+|---|---:|---|---|
+| Price | 1,101 | MAE $39,207; RMSE $76,636; R-squared -0.019 | MAE $41,566; RMSE $73,124; R-squared 0.072 |
+| Transmission | 747 | Accuracy 58.2%; manual F1 0.736; ROC-AUC 0.500 | Accuracy 69.9%; manual F1 0.771; ROC-AUC 0.793 |
+| Body style | 813 | Accuracy 35.1%; macro F1 0.087 | Accuracy 54.2%; macro F1 0.392 |
 
-For the current dataset and date-based splits, the validation-selected price
-model's held-out MAE is approximately $41,566, compared with $39,207 for the
-training-median baseline. The selected model therefore does not outperform
-that baseline on MAE in this test, even though its RMSE is lower. The
-body-style test set includes 98 trucks absent from training; the model cannot
-predict that class. These results describe the current split and should be
-recomputed and reassessed if the data or modeling choices change.
+MAE is the average absolute price error; RMSE gives larger errors more weight. R-squared compares squared error with a test-set mean reference and can be negative. The transmission F1 shown here concerns the manual class; macro F1 in model selection and for body style averages across classes.
+
+## Interpreting Results
+
+### Price
+The forest's typical absolute error is about **$2,359 higher** than the training-median baseline's, even though its RMSE is lower. It therefore does not beat the simple baseline on the metric used for selection. Its R-squared of 0.072 indicates limited improvement over predicting the test-set mean under squared error; it does not mean the model is sufficiently accurate for an individual valuation. Large errors, changing auction composition, and characteristics not included in the features may all matter, but these results alone do not establish which factors caused them.
+
+### Transmission
+
+The forest improves accuracy from 58.2% to 69.9% and ROC-AUC from 0.500 to 0.793. Its manual-class precision is 69.2% and recall is 86.9%: of the 435 manual records in the test set, it identifies 378, but it also labels 168 of the 312 automatic records as manual. The majority baseline predicts every record as manual, giving it 100% manual recall despite failing to identify any automatic cars. This illustrates why accuracy or manual recall alone is insufficient.
+
+### Body style
+
+The forest improves accuracy from 35.1% to 54.2% and macro F1 from 0.087 to 0.392, but performance differs considerably by class. Test recall is approximately 96% for coupes and 95% for SUVs/crossovers, versus All 98 truck records occur in the test set and none in training, so the model cannot predict that class; its truck recall is zero. A larger or more representative earlier training msample and additional validation would be needed to assess that class.
+
+### Scope and limitations
+
+These are retrospective results for a selected set of sold auctions, not proof that the models will generalize to all enthusiast cars, unsold listings, or future price trends. Missing mileage, incomplete VINs, differences across auction periods and countries, and unmeasured condition or rarity may affect the results. The end date is only a proxy for information available before sale. Further time-based evaluation, feature availability checks, and error analysis are needed before practical use.
+
+## Conclusions
+
+For the current dataset and date-based splits, the validation-selected price model's held-out MAE is approximately $41,566, compared with $39,207 for the training-median baseline. The selected model therefore does not outperform that baseline on MAE in this test, even though its RMSE is lower. The body-style test set includes 98 trucks absent from training, so the model cannot predict that class. These results describe the current split and should be recomputed and reassessed if the data or modeling choices change.
