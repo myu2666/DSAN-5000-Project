@@ -234,7 +234,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The analysis uses <code>data/processed-data/enthusiast_model_targets.csv</code>, produced by the data-cleaning step, and the locally downloaded <a href="https://fred.stlouisfed.org/series/CUSR0000SETA02">BLS used-cars-and-trucks CPI series</a>.</p>
 <p>The auction data includes transactions from multiple countries and currencies. Price analyses use valid, labeled sold results reported in USD or converted from supported currencies using historical reference rates on or before the reported auction end date. Converted prices account for 457 of 2,463 records. Those without a usable conversion are excluded from price analyses. Prices are not adjusted for inflation.</p>
 <p>Mileage is converted to miles only when the source explicitly reports miles or kilometers; zero and unknown-unit values are excluded from mileage analysis. Vehicle years outside 1900 through one year after the auction year are treated as invalid for analysis as an additional error handling measure. No records are deleted from the source file.</p>
-<div id="32088316" class="cell" data-execution_count="1">
+<div id="a0f3f233" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -300,7 +300,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="coverage-and-data-quality" class="level2">
 <h2 class="anchored" data-anchor-id="coverage-and-data-quality">Coverage and data quality</h2>
 <p>One row represents an auction record; a vehicle may appear in more than one auction as it is not uncommon for buyers to then sell the same cars they won on the same sites they purchased them from. Missing target labels are retained as missing, rather than treated as an additional transmission or body-style class. The table shows availability for each analysis.</p>
-<div id="b186d501" class="cell" data-execution_count="2">
+<div id="0eaa7e96" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Auction records: </span><span class="sc">{</span><span class="bu">len</span>(df)<span class="sc">:,}</span><span class="ss">; unique auction IDs: </span><span class="sc">{</span>df[<span class="st">'id'</span>]<span class="sc">.</span>nunique()<span class="sc">:,}</span><span class="ss">"</span>)</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Auction date range: </span><span class="sc">{</span>df[<span class="st">'auction_date'</span>]<span class="sc">.</span><span class="bu">min</span>()<span class="sc">.</span>date()<span class="sc">}</span><span class="ss"> to </span><span class="sc">{</span>df[<span class="st">'auction_date'</span>]<span class="sc">.</span><span class="bu">max</span>()<span class="sc">.</span>date()<span class="sc">}</span><span class="ss">"</span>)</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -399,7 +399,7 @@ Auction date range: 2017-07-24 to 2026-12-23</code></pre>
 <section id="univariate-analysis" class="level2">
 <h2 class="anchored" data-anchor-id="univariate-analysis">Univariate analysis</h2>
 <p>Sale prices are summarized in US dollars, converted if necessary, and displayed on a log scale to make the long upper tail visible without deleting expensive vehicles. The skewness describes ONLY this sample, not the distribution of all enthusiast cars. A log transform is an exploratory view; any modeling transformation or scaling must be fitted using training data only.</p>
-<div id="8b61231f" class="cell" data-execution_count="3">
+<div id="01df68ad" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Summary statistics for USD sale prices</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>price_stats <span class="op">=</span> usd[<span class="st">"price_usd"</span>].describe(percentiles<span class="op">=</span>[<span class="fl">0.25</span>, <span class="fl">0.5</span>, <span class="fl">0.75</span>, <span class="fl">0.9</span>, <span class="fl">0.95</span>])</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>display(price_stats.to_frame(<span class="st">"Sale price (USD)"</span>).<span class="bu">round</span>(<span class="dv">2</span>))</span>
@@ -492,7 +492,7 @@ Price excess kurtosis: 38.54</code></pre>
 <section id="price-and-vehicle-characteristics" class="level2">
 <h2 class="anchored" data-anchor-id="price-and-vehicle-characteristics">Price and vehicle characteristics</h2>
 <p>These comparisons are descriptive. A difference between body-style medians may reflect model selection, age, condition, mileage, or other factors unaccounted for rather than an independent effect of body style.</p>
-<div id="71693f54" class="cell" data-execution_count="4">
+<div id="e692b245" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Analyze sale prices by body style and explore relationships with mileage and vehicle year</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>by_style <span class="op">=</span> (</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    usd.groupby(<span class="st">"target_body_style"</span>)[<span class="st">"price_usd"</span>]</span>
@@ -698,7 +698,7 @@ Price excess kurtosis: 38.54</code></pre>
 <section id="transmission-and-body-style" class="level3">
 <h3 class="anchored" data-anchor-id="transmission-and-body-style">Transmission and body style</h3>
 <p>This cross-tabulation uses only records with both classification labels. The chi-square test only checks association, not evidence that either characteristic causes the other. Because the auction sample is selected, records may represent the same vehicle more than once, and some expected counts may be small. This is simply down to the sample composition rather than an inherent property of the market. As mentioned before, it is not common for buyers to resell cars on the site they bought them from. In addition to that, it is a simple fact that some cars are rare to see because not many people are selling them, with certain cars sometimes going weeks or even months before repeating in the auction sample. The p-value should not be generalized to the market without further validation.</p>
-<div id="7c1e9c00" class="cell" data-execution_count="5">
+<div id="51245ddb" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Cross-tabulate body style and transmission labels and perform chi-square test</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>cross <span class="op">=</span> pd.crosstab(df[<span class="st">"target_body_style"</span>], df[<span class="st">"target_transmission"</span>])</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>display(cross)</span>
@@ -788,7 +788,7 @@ Expected counts below 5: 0 of 12</code></pre>
 <section id="changes-over-time-and-general-market-context" class="level2">
 <h2 class="anchored" data-anchor-id="changes-over-time-and-general-market-context">Changes over time and general-market context</h2>
 <p>The plot compares the monthly median of available USD auction results with the seasonally adjusted used-cars-and-trucks CPI. Each series is rebased to 100 in the first common month with at least 20 auction records. The CPI is an index, not an average transaction price: it tracks the US used-car market, while the auction sample includes selected models and sales from multiple countries. Changes in the auction median can reflect changes in which models, conditions, and countries are present, as well as prices. Months with fewer than 20 usable USD prices or no valid CPI value are excluded from the index plot and appear as gaps. The lower chart shows all monthly auction counts within the plotted period, highlighting excluded months.</p>
-<div id="ab1d8078" class="cell" data-execution_count="6">
+<div id="c82f3abf" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Compute monthly auction medians and counts for USD sale prices</span></span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>monthly <span class="op">=</span> (</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    usd.dropna(subset<span class="op">=</span>[<span class="st">"auction_date"</span>])</span>

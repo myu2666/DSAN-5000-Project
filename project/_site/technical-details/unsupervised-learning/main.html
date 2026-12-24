@@ -233,7 +233,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="data-and-feature-preparation" class="level2">
 <h2 class="anchored" data-anchor-id="data-and-feature-preparation">Data and Feature Preparation</h2>
 <p>The following analyzes a reproducible sample of up to 800 auction records, rather than the entire dataset, to keep clustering manageable. Each row is an auction, not necessarily a unique vehicle, as vehicles can repeat both on the same site and across different sites. The clustering inputs are vehicle year, mileage in miles, and drivetrain. Transmission, body style, make, and USD price are excluded from the inputs and used only to describe the results. This avoids treating an input label as independent confirmation of a cluster. Missing numeric values are median-imputed, missing drivetrain is a separate category, and numeric features are standardized; one-hot drivetrain indicators are not scaled. Consequently, the relative weight of these features affects distances.</p>
-<div id="d670fdaf" class="cell" data-execution_count="1">
+<div id="61cb03aa" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -369,7 +369,7 @@ Repeated nonmissing VINs in sample: 7</code></pre>
 <section id="t-sne-interpretation" class="level3">
 <h3 class="anchored" data-anchor-id="t-sne-interpretation">t-SNE Interpretation</h3>
 <p>t-SNE places records with similar prepared features near each other to make local patterns easier to see. At perplexity 10, the t-SNE embedding shows clear local clusters of vehicles with similar features, reflecting the high trustworthiness score. At perplexity 30, the embedding may reveals what appears to be broader, more diffuse structures while still preserving local neighborhoods. In this sample, the 10-neighbor trustworthiness scores are about 0.997 at perplexity 10 and 0.998 at perplexity 30, compared with 0.943 for two-dimensional PCA. This indicates strong local preservation under that measure.</p>
-<div id="6cf84014" class="cell" data-execution_count="2">
+<div id="9488fd53" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Perform PCA and t-SNE on the prepared features</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>pca <span class="op">=</span> PCA().fit(X)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -533,7 +533,7 @@ Repeated nonmissing VINs in sample: 7</code></pre>
 <section id="hierarchical-clustering" class="level3">
 <h3 class="anchored" data-anchor-id="hierarchical-clustering">Hierarchical Clustering</h3>
 <p>Hierarchical clustering builds a tree of records based on their pairwise distances. Unlike K-Means, it does not require specifying the number of clusters in advance. The dendrogram can be cut at different levels to produce varying numbers of clusters, and the silhouette score can help evaluate the quality of these clusters. It identified the same number of clusters as the best K-Means solution, six, with an almost exact match for the silhouette score, 0.321 compared to 0.322, suggesting a similar underlying structure in the data.</p>
-<div id="72d904b2" class="cell" data-execution_count="3">
+<div id="962c3b6e" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Function to compute clustering evaluation function and perform K-Means clustering</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> cluster_score(matrix, labels, ignore_noise<span class="op">=</span><span class="va">False</span>):</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -788,7 +788,7 @@ Repeated nonmissing VINs in sample: 7</code></pre>
 </section>
 <section id="cluster-profiles" class="level2">
 <h2 class="anchored" data-anchor-id="cluster-profiles">Cluster Profiles</h2>
-<div id="52b22728" class="cell" data-execution_count="4">
+<div id="815263c4" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate cluster profiles for each clustering method</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, labels <span class="kw">in</span> assignments.items():</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    profile <span class="op">=</span> sample.assign(cluster<span class="op">=</span>labels)</span>

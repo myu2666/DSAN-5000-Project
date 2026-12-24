@@ -234,7 +234,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="data-preprocessing-and-leakage-controls">Data Preprocessing and Leakage Controls</h2>
 <p>The following analysis predicts an individual sold-auction outcome using characteristics that could be known before the sale: reported make, vehicle year, normalized mileage, and drivetrain. These four features are selected explicitly for all three tasks. They do not include price, transmission, body style, result status, listing text, currency, identifiers, or auction date. Make and drivetrain can still be strongly associated with the classification labels; these tasks should not be mistaken for price forecasts.</p>
 <p>The auction end date is used only for chronological splitting and to validate vehicle year. This is a retrospective proxy for a pre-sale date, not a feature or a guarantee that every listing attribute was known at listing time. Rows with missing dates or targets are excluded separately per task. Known VINs occurring in later partitions are removed from earlier partitions; missing or inconsistent VINs can still allow repeated vehicles across partitions.</p>
-<div id="acebc2d1" class="cell" data-execution_count="1">
+<div id="30fc8f60" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -415,7 +415,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 <p>For all three forests, the selected minimum leaf size was 3. The forest’s transmission and body-style cross-validation scores were slightly lower than the corresponding logistic-regression scores, but selection between model families used the separate validation period.</p>
-<div id="1ecc3ae5" class="cell" data-execution_count="2">
+<div id="23e8f4ce" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Helper functions for VIN overlap removal and task splits</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> without_later_vins(earlier, later):</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    later_vins <span class="op">=</span> later[<span class="st">"vin_group"</span>].dropna().unique()</span>
@@ -553,7 +553,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="price-regression" class="level2">
 <h2 class="anchored" data-anchor-id="price-regression">Price Regression</h2>
 <p>The baseline always predicts the training median. Cross-validation and validation select a candidate by mean absolute error (MAE); lower is better. The test comparison reports MAE, root mean squared error (RMSE), and R-squared. Cross-validation scores are negative MAE, so values closer to zero are better. A large RMSE relative to MAE can indicate unusually large errors.</p>
-<div id="5179272f" class="cell" data-execution_count="3">
+<div id="c93d069a" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Define features for regression</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>regression_candidates <span class="op">=</span> {</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Ridge"</span>: (Ridge(), {<span class="st">"model__alpha"</span>: [<span class="fl">1.0</span>, <span class="fl">10.0</span>]}),</span>
@@ -694,7 +694,7 @@ test: 2026-09-11 to 2026-12-23</code></pre>
 <section id="transmission-classification" class="level2">
 <h2 class="anchored" data-anchor-id="transmission-classification">Transmission Classification</h2>
 <p>The baseline predicts the most common training class. Tune and select classifiers by macro F1, which gives each class equal weight. The test table also reports manual-class precision, recall, F1, accuracy, and ROC-AUC when both classes are present.</p>
-<div id="a6c846ea" class="cell" data-execution_count="4">
+<div id="9dfd265c" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run classification task with defined candidates</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>classification_candidates <span class="op">=</span> {</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Logistic regression"</span>: (LogisticRegression(max_iter<span class="op">=</span><span class="dv">2000</span>, random_state<span class="op">=</span>SEED),</span>
@@ -848,7 +848,7 @@ test class counts: {'manual': 428, 'automatic': 308}</code></pre>
 <section id="body-style-classification" class="level2">
 <h2 class="anchored" data-anchor-id="body-style-classification">Body-Style Classification</h2>
 <p>The same candidates are compared against the majority baseline. Macro F1 weights each class equally, while micro F1 summarizes individual predictions. The per-class report and confusion matrix expose poor performance on rarer styles that an aggregate score can conceal.</p>
-<div id="a7c0b411" class="cell" data-execution_count="5">
+<div id="ef524a98" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run body-style classification task and evaluate models on the test set</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>body_train, body_val, body_test, body_model, body_baseline <span class="op">=</span> run_task(</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">"target_body_style"</span>, classification_candidates, classification<span class="op">=</span><span class="va">True</span>,</span>
