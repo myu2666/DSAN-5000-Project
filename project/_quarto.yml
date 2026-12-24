@@ -20,15 +20,15 @@ website:
       - text: "Technical details"
         menu: 
           - text: Data-collection
-            href: technical-details/data-collection/main.ipynb 
+            href: technical-details/data-collection/main.qmd
           - text: Data-cleaning
-            href: technical-details/data-cleaning/main.ipynb 
+            href: technical-details/data-cleaning/main.qmd
           - text: Exploratory Data Analysis
-            href: technical-details/eda/main.ipynb 
+            href: technical-details/eda/main.qmd
           - text: Unsupervised Learning
-            href: technical-details/unsupervised-learning/main.ipynb 
+            href: technical-details/unsupervised-learning/main.qmd
           - text: Supervised Learning
-            href: technical-details/supervised-learning/main.ipynb 
+            href: technical-details/supervised-learning/main.qmd
           - text: Progress Log
             href: technical-details/progress-log.qmd
           - text: LLM usage Log
