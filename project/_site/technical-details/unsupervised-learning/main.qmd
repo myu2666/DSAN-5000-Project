@@ -2,91 +2,321 @@
 title: "Unsupervised Learning"
 ---
 
-## Introduction and Motivation
+## Data and Feature Preparation
 
-This planned analysis explores whether selected enthusiast-car auction records
-form interpretable groups based on vehicle characteristics. These groupings
-describe the collected sample; they do not establish causal relationships,
-prove a vehicle is an enthusiast car, or forecast prices.
+The following analyzes a reproducible sample of up to 800 auction records, rather than the entire dataset, to keep clustering manageable. Each row is an auction, not necessarily a unique vehicle, as vehicles can repeat both on the same site and across different sites. The clustering inputs are vehicle year, mileage in miles, and drivetrain. Transmission, body style, make, and USD price are excluded from the inputs and used only to describe the results. This avoids treating an input label as independent confirmation of a cluster. Missing numeric values are median-imputed, missing drivetrain is a separate category, and numeric features are standardized; one-hot drivetrain indicators are not scaled. Consequently, the relative weight of these features affects distances.
 
-## Data and Preparation
+```{python}
+from pathlib import Path
 
-- [Describe the processed auction dataset, observation unit, date range, and
-  records retained for analysis.]
-- [Select available characteristics such as vehicle year, mileage, body style,
-  and transmission; justify exclusions and report missingness.]
-- Normalize mileage units, address missing values and categorical variables,
-  and scale appropriate numeric features. Document all transformations and
-  evaluate how missingness affects the sample.
-- Avoid IDs, VINs, URLs, titles, raw listing text, and auction outcomes as
-  clustering features. Reserve sale price for describing clusters afterward.
-- [Explain treatment of repeated vehicles, rare categories, outliers, and
-  limitations of the selected auction sample.]
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from IPython.display import display
+from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans
+from sklearn.compose import ColumnTransformer
+from sklearn.decomposition import PCA
+from sklearn.impute import SimpleImputer
+from sklearn.manifold import TSNE, trustworthiness
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.neighbors import NearestNeighbors
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+# Set random seed for reproducibility
+SEED = 42
+root = next(
+    (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "_quarto.yml").is_file()),
+    None,
+)
+if root is None:
+    raise RuntimeError("Run from the project directory or a subdirectory.")
+data_path = root / "data" / "processed-data" / "enthusiast_model_targets.csv"
+data = pd.read_csv(data_path, low_memory=False)
+required = [
+    "id", "vin", "auction_end_at", "year", "mileage", "mileage_unit",
+    "drivetrain", "query_make", "target_price_usd", "target_transmission",
+    "target_body_style",
+]
+
+# Check for missing required columns and validate auction IDs
+missing = set(required) - set(data.columns)
+if missing:
+    raise ValueError(f"Missing columns: {sorted(missing)}")
+if data.empty or data["id"].isna().any() or data["id"].duplicated().any():
+    raise ValueError("Auction IDs must be present and unique.")
+
+# Preprocess auction date
+data["auction_date"] = pd.to_datetime(
+    data["auction_end_at"].astype("string").str[:10], errors="coerce"
+)
+
+# Preprocess vehicle year
+year = pd.to_numeric(data["year"], errors="coerce")
+data["vehicle_year"] = year.where(
+    (year >= 1900) & (year <= data["auction_date"].dt.year + 1)
+)
+# Preprocess mileage
+mileage = pd.to_numeric(data["mileage"], errors="coerce")
+unit = data["mileage_unit"].astype("string").str.strip().str.lower()
+data["mileage_miles"] = (mileage * unit.map({"mi": 1.0, "km": 0.621371})).where(
+    np.isfinite(mileage) & (mileage > 0)
+)
+
+# Preprocess drivetrain
+data["drivetrain"] = data["drivetrain"].fillna("Unknown").astype(str).str.strip()
+data.loc[data["drivetrain"].eq(""), "drivetrain"] = "Unknown"
+
+# Preprocess target price
+data["price_usd"] = pd.to_numeric(data["target_price_usd"], errors="coerce")
+data.loc[~np.isfinite(data["price_usd"]) | (data["price_usd"] <= 0), "price_usd"] = np.nan
+
+# Sample and prepare features for analysis
+sample = data.sample(n=min(800, len(data)), random_state=SEED).copy()
+features = ["vehicle_year", "mileage_miles", "drivetrain"]
+if len(sample) < 31 or sample[features[:2]].isna().all().any():
+    raise ValueError("Insufficient records or usable numeric features for this analysis.")
+
+# Display initial sample statistics before imputation
+print(f"Records analyzed: {len(sample):,} of {len(data):,}")
+print(f"Repeated nonmissing VINs in sample: {sample['vin'].dropna().duplicated().sum()}")
+display(sample[features].isna().sum().to_frame("Missing before imputation"))
+print(f"Unknown drivetrain: {sample['drivetrain'].eq('Unknown').sum()}")
+
+# Preprocess features for analysis
+preprocess = ColumnTransformer([
+    ("numeric", Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
+    ]), features[:2]),
+    ("drivetrain", OneHotEncoder(handle_unknown="ignore"), ["drivetrain"]),
+], sparse_threshold=0)
+X = preprocess.fit_transform(sample[features])
+feature_names = preprocess.get_feature_names_out()
+```
 
 ## Dimensionality Reduction
 
-### Principal Component Analysis (PCA)
+PCA and t-SNE provide two-dimensional views of the same prepared vehicle features. Once again, interpretations below describe the current 800-record sample with seed 42 and may be revisited if the data or settings change. Mileage is either missing or unavailable for 360 records and is median-imputed for the analysis, which will affect both the embeddings and the clustering results.
 
-- [Explain PCA, its inputs, scaling requirements, and component loadings.]
-- [Plot cumulative explained variance and justify the number of components;
-  visualize the first two components and interpret the strongest loadings.]
+### PCA Interpretation
 
-### t-SNE
+PCA combines the original features into new axes that summarize variation in the sample. The first two components explain about 74.8% of the variation in the prepared features; four components are needed to exceed 90%. The two-dimensional plot therefore provides a useful overview but does not show every difference between vehicles.
 
-- [Apply t-SNE to the same prepared data; compare several feasible perplexity
-  values and document random seeds and other settings.]
-- [Visualize the embeddings alongside PCA and discuss local-neighborhood
-  preservation, stability, and the limitations of interpreting distances.]
+The first component contrasts newer, lower-mileage vehicles with older, higher-mileage vehicles. The second is influenced positively by both year and mileage. These are patterns in the standardized, imputed inputs, but do not necessarily imply that year or mileage causes a particular price. While year and mileage are known price influencers, other factors also contribute to vehicle pricing and it shouldn't be assumed that these components capture all relevant influences.
 
-### Comparison
+### t-SNE Interpretation
 
-- [Compare the methods' structure preservation using appropriate diagnostics
-  and discuss interpretability and visualization trade-offs. Do not treat
-  apparent separation in a two-dimensional plot as proof of clusters.]
+t-SNE places records with similar prepared features near each other to make local patterns easier to see. At perplexity 10, the t-SNE embedding shows clear local clusters of vehicles with similar features, reflecting the high trustworthiness score. At perplexity 30, the embedding may reveals what appears to be broader, more diffuse structures while still preserving local neighborhoods. In this sample, the 10-neighbor trustworthiness scores are about 0.997 at perplexity 10 and 0.998 at perplexity 30, compared with 0.943 for two-dimensional PCA. This indicates strong local preservation under that measure.
 
-## Clustering Methods
+```{python}
 
-Apply the methods to a justified, consistent feature representation; use
-dimensionality reduction for visualization unless a separate clustering
-representation is explicitly justified.
+# Perform PCA and t-SNE on the prepared features
+pca = PCA().fit(X)
+
+# Transform features into 2D PCA space for visualization
+pca_2d = pca.transform(X)[:, :2]
+components_90 = int(np.searchsorted(np.cumsum(pca.explained_variance_ratio_), 0.90) + 1)
+print(f"Components for at least 90% explained variance: {components_90}")
+display(pd.DataFrame(
+    pca.components_[:2].T, index=feature_names, columns=["PC1", "PC2"]
+).round(3))
+
+# Determine suitable perplexities for t-SNE based on sample size
+perplexities = [value for value in (10, 30) if value < len(sample)]
+embeddings = {}
+
+# Compute t-SNE embeddings for each suitable perplexity
+for perplexity in perplexities:
+    # Compute t-SNE embedding for the current perplexity
+    embeddings[perplexity] = TSNE(
+        n_components=2, perplexity=perplexity, init="pca",
+        learning_rate="auto", random_state=SEED,
+    ).fit_transform(X)
+
+# Compute trustworthiness for PCA and t-SNE embeddings
+diagnostics = {"PCA (2 components)": trustworthiness(X, pca_2d, n_neighbors=10)}
+diagnostics.update({
+    f"t-SNE perplexity {p}": trustworthiness(X, coordinates, n_neighbors=10)
+    for p, coordinates in embeddings.items()
+})
+
+# Display trustworthiness diagnostics for PCA and t-SNE embeddings
+display(pd.Series(diagnostics, name="Trustworthiness (10 neighbors)").to_frame())
+
+# Visualize PCA cumulative explained variance and embeddings
+fig, axes = plt.subplots(1, 2 + len(embeddings), figsize=(5 * (2 + len(embeddings)), 4))
+
+# Plot PCA cumulative explained variance and 2D embeddings for PCA and t-SNE
+axes[0].plot(range(1, len(pca.explained_variance_ratio_) + 1),
+             np.cumsum(pca.explained_variance_ratio_), marker="o")
+axes[0].axhline(0.9, color="gray", linestyle="--")
+axes[0].set(title="PCA cumulative explained variance", xlabel="Components", ylabel="Fraction")
+axes[1].scatter(pca_2d[:, 0], pca_2d[:, 1], s=10, alpha=0.5)
+axes[1].set(title="PCA", xlabel="PC1", ylabel="PC2")
+for ax, (perplexity, coordinates) in zip(axes[2:], embeddings.items()):
+    ax.scatter(coordinates[:, 0], coordinates[:, 1], s=10, alpha=0.5)
+    ax.set(title=f"t-SNE, perplexity {perplexity}", xlabel="Dimension 1", ylabel="Dimension 2")
+plt.tight_layout()
+plt.show()
+```
+
+### Comparison of Dimensionality Reduction Techniques
+
+t-SNE demonstrates strong local structure preservation, as indicated by the high trustworthiness scores, higher even than PCA. This suggests that the embeddings can reveal meaningful local clusters of vehicles with similar features, complementing the insights gained from PCA. PCA, however, excels at capturing global structure and variance, providing a more holistic view of the data distribution across all dimensions.
+
+## Clustering
+
+The following section evaluates clustering performance using silhouette scores and inertia for different numbers of clusters.
 
 ### K-Means
 
-- [Explain the method, distance assumptions, inputs, and hyperparameters.]
-- [Compare candidate cluster counts using inertia, silhouette scores where
-  defined, and interpretability; document the selected configuration.]
-- [Visualize assignments and summarize cluster sizes and characteristics.]
+K-Means assigns every auction to the nearest group center using the prepared year, mileage, and drivetrain features. Of the tested choices from two to six groups, six has the highest silhouette score, about 0.322. This is a modest indication of separation within the tested range, not proof that the market naturally contains six types of enthusiast cars.
+
+For example, one group contains 267 records with a median vehicle year of 2018 and median reported mileage of 16,000 miles. Another contains 30 records with a median year of 1997 and median reported mileage of roughly 200,659 miles. While these could be meaningful groupings, it is also possible that small sample size or imputed values influence cluster assignment.
 
 ### DBSCAN
 
-- [Explain density-based grouping, noise points, and the roles of `eps` and
-  `min_samples`.]
-- [Examine neighborhood distances and compare reasonable parameter choices;
-  report cluster sizes, noise, and silhouette scores where meaningful.]
-- [Visualize assignments and discuss sensitivity to scaling and density.]
+DBSCAN looks for dense neighborhoods rather than requiring a fixed number of groups. Records that do not fit a dense neighborhood are labeled noise. The candidate selected by the highest non-noise silhouette score uses an epsilon of approximately 0.146, identifies 16 groups, and labels 354 of 800 records (44.3%) as noise. Its silhouette score of about 0.536 excludes those noise records, significantly higher than the K-Means score calculated on all 800 records. Other tested settings retain more records but yield different groups.
+
+The two next highest non-noise silhouette scores correspond to 12 and 10 clusters, respectively. These configurations, however, retain fewer noise points and at 12 clusters 
+the non-noise silhouette score matches 16 clusters down to the 3 decimal place, remaining relatively high, indicating that the clusters formed are still well-defined among the retained points.
+
 
 ### Hierarchical Clustering
 
-- [Explain agglomerative clustering, distance metrics, linkage, and how the
-  number of groups is chosen.]
-- [Compare suitable linkage and cluster-count choices; include a readable
-  dendrogram or another justified view and a cluster visualization.]
+Hierarchical clustering builds a tree of records based on their pairwise distances. Unlike K-Means, it does not require specifying the number of clusters in advance. The dendrogram can be cut at different levels to produce varying numbers of clusters, and the silhouette score can help evaluate the quality of these clusters. It identified the same number of clusters as the best K-Means solution, six, with an almost exact match for the silhouette score, 0.321 compared to 0.322, suggesting a similar underlying structure in the data.
 
-## Comparison and Interpretation
+```{python}
 
-- [Compare cluster quality, stability, group sizes, and noise across methods,
-  noting when a metric is not applicable.]
-- [Profile clusters using vehicle attributes and, separately, sale prices and
-  existing labels; distinguish descriptive comparisons from model inputs.]
-- [Discuss sensitivity to feature choices, imputation, scaling, repeated
-  vehicles, and the nonrepresentative sample.]
+# Function to compute clustering evaluation function and perform K-Means clustering
+def cluster_score(matrix, labels, ignore_noise=False):
 
-## Code and Reproducibility
+    # Determine which points to keep based on noise label
+    keep = labels != -1 if ignore_noise else np.ones(len(labels), dtype=bool)
+    selected = labels[keep]
+    n_labels = len(np.unique(selected))
 
-- [Add the preprocessing, dimensionality-reduction, clustering, and plotting
-  code used above, including random seeds and parameter choices.]
+    # Return NaN if there are too few or too many clusters
+    if n_labels < 2 or n_labels >= len(selected):
+        return np.nan
+    return silhouette_score(matrix[keep], selected)
 
-## Conclusion
+# Perform K-Means clustering for a range of cluster counts and evaluate with inertia and silhouette score
+k_results = []
 
-- [Summarize supported patterns and practical implications in nontechnical
-  language, or explain if no stable, meaningful groups emerge.]
+# Loop over cluster counts from 2 to 6 and store results
+for k in range(2, 7):
+    model = KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(X)
+    k_results.append({"k": k, "inertia": model.inertia_, "silhouette": cluster_score(X, model.labels_)})
+k_table = pd.DataFrame(k_results).set_index("k")
+
+# Display K-Means results and determine the best number of clusters based on silhouette score
+display(k_table)
+
+# Determine the best K-Means clustering based on silhouette score
+best_k = int(k_table["silhouette"].idxmax())
+k_labels = KMeans(n_clusters=best_k, n_init=10, random_state=SEED).fit_predict(X)
+
+# Compute 5th-neighbor distances for DBSCAN and evaluate different epsilon values
+neighbor_distances = NearestNeighbors(n_neighbors=5).fit(X).kneighbors(X)[0][:, -1]
+db_results, db_labels_by_eps = [], {}
+
+# Loop over candidate epsilon values and evaluate DBSCAN clustering
+for eps in np.unique(np.quantile(neighbor_distances, [0.5, 0.75, 0.9])):
+    if eps <= 0:
+        continue
+
+    # Fit DBSCAN with the current epsilon and store the resulting labels
+    labels = DBSCAN(eps=eps, min_samples=5).fit_predict(X)
+    db_labels_by_eps[eps] = labels
+    db_results.append({
+        "eps": eps, "clusters": len(set(labels) - {-1}),
+        "noise_fraction": np.mean(labels == -1),
+        "silhouette_non_noise": cluster_score(X, labels, ignore_noise=True),
+    })
+
+# Display DBSCAN results and select the best epsilon based on silhouette score
+db_table = pd.DataFrame(db_results)
+display(db_table)
+
+# Filter out DBSCAN results with undefined silhouette scores and select the best configuration
+valid_db = db_table.dropna(subset=["silhouette_non_noise"]) if not db_table.empty else db_table
+if valid_db.empty:
+    db_labels = None
+    print("No candidate DBSCAN configuration produced a defined silhouette score.")
+else:
+    chosen_eps = valid_db.loc[valid_db["silhouette_non_noise"].idxmax(), "eps"]
+    db_labels = db_labels_by_eps[chosen_eps]
+
+# Perform hierarchical clustering for a range of cluster counts and evaluate with silhouette score
+hier_results = []
+for k in range(2, 7):
+    labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(X)
+    hier_results.append({"k": k, "silhouette": cluster_score(X, labels)})
+
+# Display hierarchical clustering results and select the best number of clusters based on silhouette score
+hier_table = pd.DataFrame(hier_results).set_index("k")
+display(hier_table)
+best_hier_k = int(hier_table["silhouette"].idxmax())
+hier_labels = AgglomerativeClustering(n_clusters=best_hier_k, linkage="ward").fit_predict(X)
+
+# Visualize clustering results for K-Means, hierarchical clustering, and DBSCAN (if available)
+fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+axes[0].plot(k_table.index, k_table["inertia"], marker="o")
+axes[0].set(title="K-Means inertia", xlabel="Clusters", ylabel="Within-cluster squared distance")
+axes[1].plot(k_table.index, k_table["silhouette"], marker="o", label="K-Means")
+axes[1].plot(hier_table.index, hier_table["silhouette"], marker="o", label="Ward")
+axes[1].set(title="Silhouette by cluster count", xlabel="Clusters", ylabel="Silhouette")
+axes[1].legend()
+axes[2].plot(np.sort(neighbor_distances))
+axes[2].set(title="Fifth-neighbor distances", xlabel="Sorted observations", ylabel="Distance")
+plt.tight_layout()
+plt.show()
+
+# Visualize cluster assignments for each clustering method using PCA-reduced data
+assignments = {"K-Means": k_labels, "Ward": hier_labels}
+if db_labels is not None:
+    assignments["DBSCAN"] = db_labels
+fig, axes = plt.subplots(1, len(assignments), figsize=(5 * len(assignments), 4), squeeze=False)
+
+# Plot cluster assignments for each method
+for ax, (name, labels) in zip(axes[0], assignments.items()):
+    ax.scatter(pca_2d[:, 0], pca_2d[:, 1], c=labels, cmap="tab10", s=12, alpha=0.7)
+    ax.set(title=f"{name} assignments (PCA view)", xlabel="PC1", ylabel="PC2")
+plt.tight_layout()
+plt.show()
+print(f"K-Means vs Ward adjusted Rand index: {adjusted_rand_score(k_labels, hier_labels):.3f}")
+```
+
+### Comparison of Clustering Techniques
+
+K-means and hierarchical clustering produced complementary clusterings of the vehicle data, what with what appears to be the same number of clusters each containing the same general groupings of vehicles, albeit with some variations in cluster membership. DBSCAN, on the other hand, identified a larger number of cluster with noise filtered out, but the resulting clusters were more fragmented and sensitive to the choice of distance threshold, with over 40% of the data points classified as noise and many of the clusters having less than 10 observations. Two of the DBScan clusters also had NaN for median mileage, indicating that all observations in those clusters have missing values for this feature.
+
+## Cluster Profiles
+
+```{python}
+
+# Generate cluster profiles for each clustering method
+for name, labels in assignments.items():
+    profile = sample.assign(cluster=labels)
+    print(f"\n{name}: cluster -1 represents DBSCAN noise when present")
+
+    # Display summary statistics for each cluster
+    display(profile.groupby("cluster").agg(
+        auctions=("id", "size"), median_year=("vehicle_year", "median"),
+        median_mileage=("mileage_miles", "median"), median_usd=("price_usd", "median"),
+        priced=("price_usd", "count"),
+    ))
+
+    # Display categorical variable distributions for each cluster
+    for label in ["target_transmission", "target_body_style", "query_make"]:
+        print(f"{label} by cluster (missing values shown)")
+        display(pd.crosstab(profile["cluster"], profile[label].fillna("Unlabeled")))
+```
+
+## Conclusions
+
+For Dimensionality reduction, PCA provided a useful 2D representation of the vehicle data, allowing for visual inspection of cluster separations and overlaps. t-SNE offered an alternative nonlinear embedding that could capture more complex relationships between data points with higher trustworthiness than PCA. The scatter plots of the PCA components revealed that K-means and hierarchical clustering captured the main structure of the data, while DBSCAN highlighted dense regions and outliers that were less apparent in the other clustering methods.
+
+Based on the cluster profiles, it is evident that K-means and hierarchical clustering provide more stable and interpretable groupings of vehicles, with clear distinctions in terms of auction counts, median year, mileage, and price. DBSCAN, while useful for identifying outliers and dense regions, results in many small clusters with limited interpretability due to almost half of the data points being classified as noise and missing values in across all features in certain clusters. Overall, the choice of clustering method should consider the trade-off between capturing fine-grained structures and maintaining cluster interpretability.
