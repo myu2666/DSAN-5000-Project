@@ -70,5 +70,20 @@
   },
   "technical-details/unsupervised-learning/main.ipynb": {
     "main.html": "81487cc1"
+  },
+  "technical-details/data-cleaning/main.qmd": {
+    "main.html": "84d08cf1"
+  },
+  "technical-details/data-collection/main.qmd": {
+    "main.html": "c1fb19c6"
+  },
+  "technical-details/eda/main.qmd": {
+    "main.html": "c2cf445d"
+  },
+  "technical-details/supervised-learning/main.qmd": {
+    "main.html": "c949a037"
+  },
+  "technical-details/unsupervised-learning/main.qmd": {
+    "main.html": "62b07ca3"
   }
 }
