@@ -8,14 +8,28 @@ LLM tools were used in the following way for the tasks below
 
 ## Brainstorming
 
-* To create the initial idea, LLM tools were used to brainstorm ideas and provide feedback and refine the project plan.
+* Brainstorming ideas and refining the project plan.
+* Brainstorming ideas for data collection and data cleaning, including identifying relevant data sources and preprocessing steps
+* Brainstorming ideas for data analysis and visualization approaches
+* Providing suggestions for project improvements, optimizations, and error handling
+* Providing suggestions for data cleaning and preprocessing steps
 
 ## Writing: 
 
-* Reformating text from bulleted lists into proses 
-* Proofreading
-* Text summarization for literature review 
+* Text summarization for literature review
+* Creating an initial outline for literature review and report
+* Rewriting text for clarity and conciseness
+* Proofreading text for grammar and style
+* Assistance with structuring and organizing written content
+
+While the written content is in my words apart from direct quotes, Visual Studio Code's inline suggestions feature at length assisted with drafting and refining text and was used to speed up the writing process. Incorrect suggestions were either ignored or fixed later on.
 
 ## Code: 
 
-* Code commenting and explanatory documentation 
+* Generating initial code snippets based on requirements and/or project restraints.
+* Assistance with API integration and usage
+* Assistance with data cleaning visualizations and EDA plots
+* Certain error handling and debugging assistance
+* Code commenting
+* Help with both the unsupervised and supervised learning tasks
+* Assistance with model evaluation and interpretation
