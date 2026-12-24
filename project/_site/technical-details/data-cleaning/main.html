@@ -238,7 +238,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The CSV retains all rows, with blank targets where a particular outcome is unavailable; filter separately for each task.</p>
 <p>The date is taken from the reported <code>auction_end_at</code> calendar date without changing time zones. Frankfurter rates are reference rates, not necessarily the exchange rates or fees applied to an individual transaction. The service may revise historical rates, so converted values can change on a later run.</p>
 <p>The source-reported price may not consistently include buyer fees, as many auctions report only the hammer price. Before modeling, exclude the original target field, <code>raw_json</code>, titles, URLs, and other fields that disclose the target; exclude auction-result information when predicting before the sale. Split by time and keep repeated vehicles together where identifiable to limit leakage.</p>
-<div id="2de33a1f" class="cell" data-execution_count="1">
+<div id="fa26a568" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> csv</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bisect <span class="im">import</span> bisect_right</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> collections <span class="im">import</span> Counter</span>
@@ -500,21 +500,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="cell-output cell-output-stdout">
 <pre><code>Saved 2479 rows to C:\Users\myu09\Downloads\5000\DSAN-5000-Project\project\data\processed-data\enthusiast_model_targets.csv
 Regression: 2463 labeled, 16 unlabeled
-EUR to USD: 10212 historical rates retrieved at 2026-12-24T08:42:55.054285+00:00
-NZD to USD: 17193 historical rates retrieved at 2026-12-24T08:42:56.429627+00:00
-GBP to USD: 24402 historical rates retrieved at 2026-12-24T08:42:58.939219+00:00
-AUD to USD: 18698 historical rates retrieved at 2026-12-24T08:43:00.463820+00:00
-HKD to USD: 15736 historical rates retrieved at 2026-12-24T08:43:01.616321+00:00
-CHF to USD: 24401 historical rates retrieved at 2026-12-24T08:43:03.398752+00:00
-target_transmission: {'manual': 1081, '&lt;unlabeled&gt;': 745, 'automatic': 653}
-target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 'hatchback': 146, 'coupe': 784, 'truck': 98, 'suv/crossover': 240}</code></pre>
+EUR to USD: 10212 historical rates retrieved at 2026-12-24T09:11:33.172046+00:00
+NZD to USD: 17193 historical rates retrieved at 2026-12-24T09:11:34.418174+00:00
+GBP to USD: 24402 historical rates retrieved at 2026-12-24T09:11:36.258010+00:00
+AUD to USD: 18698 historical rates retrieved at 2026-12-24T09:11:37.902680+00:00
+HKD to USD: 15736 historical rates retrieved at 2026-12-24T09:11:39.250228+00:00
+CHF to USD: 24401 historical rates retrieved at 2026-12-24T09:11:41.083283+00:00
+target_transmission: {'manual': 1077, '&lt;unlabeled&gt;': 751, 'automatic': 651}
+target_body_style: {'convertible': 360, 'sedan': 218, '&lt;unlabeled&gt;': 633, 'hatchback': 146, 'coupe': 783, 'truck': 98, 'suv/crossover': 241}</code></pre>
 </div>
 </div>
 </section>
 <section id="preparing-the-visualizations" class="level3">
 <h3 class="anchored" data-anchor-id="preparing-the-visualizations">Preparing the visualizations</h3>
 <p>These charts compare the saved raw and processed files by auction ID. They check that the original values and set of records match before displaying results. Running the preceding cleaning cell again fetches historical exchange rates and replaces the processed CSV, so the results may change if the provider revises its history.</p>
-<div id="3f939e89" class="cell" data-execution_count="2">
+<div id="fc1fe411" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -583,7 +583,7 @@ target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 
 <h3 class="anchored" data-anchor-id="managing-missing-data">Managing Missing Data:</h3>
 <p>The cleaning step keeps every auction record and leaves a target blank when its source value cannot be used. It does not impute missing values. The availability chart below compares populated raw fields with usable derived targets; the definitions differ, so a lower derived count reflects validation or unsupported categories, not records being deleted.</p>
 <p>A populated raw value is not necessarily a usable label: for example, an unsupported currency or an ambiguous transmission is left unlabeled. The bars therefore compare availability under different definitions rather than implying that cleaning filled or removed data.</p>
-<div id="862cd9a5" class="cell" data-execution_count="3">
+<div id="1bdbf136" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Define the pairs of raw fields and their corresponding derived targets for availability analysis</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>pairs <span class="op">=</span> [</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"Sale price"</span>, <span class="st">"price"</span>, <span class="st">"target_price_usd"</span>),</span>
@@ -644,15 +644,15 @@ target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">Transmission</th>
-<td>1765</td>
-<td>1734</td>
-<td>745</td>
+<td>1759</td>
+<td>1728</td>
+<td>751</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">Body style</th>
 <td>2020</td>
-<td>1845</td>
-<td>634</td>
+<td>1846</td>
+<td>633</td>
 </tr>
 </tbody>
 </table>
@@ -670,7 +670,7 @@ target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 
 <section id="classification-label-availability" class="level4">
 <h4 class="anchored" data-anchor-id="classification-label-availability">Classification label availability</h4>
 <p>The classification plots include unlabeled records so missing or unrecognized values remain visible.</p>
-<div id="9ff96959" class="cell" data-execution_count="4">
+<div id="f1416097" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Ensure that the raw and processed datasets have matching auction IDs and source values</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">12</span>, <span class="dv">4</span>))</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -702,7 +702,7 @@ target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 
 <section id="outlier-detection-and-treatment" class="level3">
 <h3 class="anchored" data-anchor-id="outlier-detection-and-treatment">Outlier Detection and Treatment:</h3>
 <p>The price box plot below flags unusually high values for review using the 1.5-IQR rule. These are potential outliers, not necessarily errors. However, no steps were taken to remove them, as rare vehicles may legitimately sell for more due to reasons outside the observed data (famous owner, rare trim level that is not represented by the dataset, etc.) or because of unique circumstances that are measured in the dataset (low miles, manual transmission being unpopular att the time of production, etc.). However, such outliers could be reviewed and potentially excluded if time had allowed. The plot uses a logarithmic display axis; quartiles and 1.5-IQR fences are calculated on the original USD values.</p>
-<div id="193cbc1a" class="cell" data-execution_count="5">
+<div id="7569f10e" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Filter valid USD prices for outlier detection</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>valid_prices <span class="op">=</span> price_usd[valid_price]</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> valid_prices.empty:</span>
@@ -744,7 +744,7 @@ target_body_style: {'convertible': 358, 'sedan': 219, '&lt;unlabeled&gt;': 634, 
 <section id="currency-conversion-and-remaining-unlabeled-prices" class="level4">
 <h4 class="anchored" data-anchor-id="currency-conversion-and-remaining-unlabeled-prices">Currency conversion and remaining unlabeled prices</h4>
 <p>The next chart shows how source currencies contribute to the price target. USD prices remain unchanged; six supported non-USD currencies, Australian Dollars, Swiss Francs, Euros, British Pounds, Hong Kong Dollars, and New Zealand Dollars, are converted using the corresponding recorded historical reference rate on or just before the reported auction end date. Missing or unsupported currencies and invalid prices or dates remain unlabeled. Currency conversion does not make different markets directly equivalent.</p>
-<div id="108d0719" class="cell" data-execution_count="6">
+<div id="462ea954" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Determine the outcome of each price record based on currency and conversion status</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>currency <span class="op">=</span> raw_data[<span class="st">"currency"</span>].<span class="bu">str</span>.strip().<span class="bu">str</span>.upper().fillna(<span class="st">"Missing"</span>).replace(<span class="st">""</span>, <span class="st">"Missing"</span>)</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>

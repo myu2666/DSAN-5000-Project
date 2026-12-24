@@ -233,7 +233,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="data-and-feature-preparation" class="level2">
 <h2 class="anchored" data-anchor-id="data-and-feature-preparation">Data and Feature Preparation</h2>
 <p>The following analyzes a reproducible sample of up to 800 auction records, rather than the entire dataset, to keep clustering manageable. Each row is an auction, not necessarily a unique vehicle, as vehicles can repeat both on the same site and across different sites. The clustering inputs are vehicle year, mileage in miles, and drivetrain. Transmission, body style, make, and USD price are excluded from the inputs and used only to describe the results. This avoids treating an input label as independent confirmation of a cluster. Missing numeric values are median-imputed, missing drivetrain is a separate category, and numeric features are standardized; one-hot drivetrain indicators are not scaled. Consequently, the relative weight of these features affects distances.</p>
-<div id="c4375ecb" class="cell" data-execution_count="1">
+<div id="d670fdaf" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
@@ -322,7 +322,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>feature_names <span class="op">=</span> preprocess.get_feature_names_out()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Records analyzed: 800 of 2,479
-Repeated nonmissing VINs in sample: 6</code></pre>
+Repeated nonmissing VINs in sample: 7</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
@@ -342,7 +342,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">mileage_miles</th>
-<td>360</td>
+<td>368</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">drivetrain</th>
@@ -354,7 +354,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 </div>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>Unknown drivetrain: 187</code></pre>
+<pre><code>Unknown drivetrain: 194</code></pre>
 </div>
 </div>
 </section>
@@ -369,7 +369,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <section id="t-sne-interpretation" class="level3">
 <h3 class="anchored" data-anchor-id="t-sne-interpretation">t-SNE Interpretation</h3>
 <p>t-SNE places records with similar prepared features near each other to make local patterns easier to see. At perplexity 10, the t-SNE embedding shows clear local clusters of vehicles with similar features, reflecting the high trustworthiness score. At perplexity 30, the embedding may reveals what appears to be broader, more diffuse structures while still preserving local neighborhoods. In this sample, the 10-neighbor trustworthiness scores are about 0.997 at perplexity 10 and 0.998 at perplexity 30, compared with 0.943 for two-dimensional PCA. This indicates strong local preservation under that measure.</p>
-<div id="a063d23a" class="cell" data-execution_count="2">
+<div id="6cf84014" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Perform PCA and t-SNE on the prepared features</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>pca <span class="op">=</span> PCA().fit(X)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -437,37 +437,37 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">numeric__vehicle_year</th>
 <td>0.701</td>
-<td>0.689</td>
+<td>0.691</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">numeric__mileage_miles</th>
-<td>-0.688</td>
-<td>0.706</td>
+<td>-0.693</td>
+<td>0.701</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">drivetrain__drivetrain_4WD</th>
-<td>-0.135</td>
-<td>0.029</td>
+<td>-0.120</td>
+<td>0.047</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">drivetrain__drivetrain_AWD</th>
-<td>0.114</td>
-<td>0.102</td>
+<td>0.105</td>
+<td>0.108</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">drivetrain__drivetrain_FWD</th>
-<td>0.005</td>
-<td>0.011</td>
+<td>0.006</td>
+<td>0.015</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">drivetrain__drivetrain_RWD</th>
-<td>0.050</td>
-<td>-0.118</td>
+<td>0.049</td>
+<td>-0.123</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">drivetrain__drivetrain_Unknown</th>
-<td>-0.034</td>
-<td>-0.024</td>
+<td>-0.040</td>
+<td>-0.048</td>
 </tr>
 </tbody>
 </table>
@@ -488,15 +488,15 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">PCA (2 components)</th>
-<td>0.942502</td>
+<td>0.941305</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">t-SNE perplexity 10</th>
-<td>0.997373</td>
+<td>0.996076</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">t-SNE perplexity 30</th>
-<td>0.997595</td>
+<td>0.997799</td>
 </tr>
 </tbody>
 </table>
@@ -533,7 +533,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <section id="hierarchical-clustering" class="level3">
 <h3 class="anchored" data-anchor-id="hierarchical-clustering">Hierarchical Clustering</h3>
 <p>Hierarchical clustering builds a tree of records based on their pairwise distances. Unlike K-Means, it does not require specifying the number of clusters in advance. The dendrogram can be cut at different levels to produce varying numbers of clusters, and the silhouette score can help evaluate the quality of these clusters. It identified the same number of clusters as the best K-Means solution, six, with an almost exact match for the silhouette score, 0.321 compared to 0.322, suggesting a similar underlying structure in the data.</p>
-<div id="2fa96977" class="cell" data-execution_count="3">
+<div id="72d904b2" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Function to compute clustering evaluation function and perform K-Means clustering</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> cluster_score(matrix, labels, ignore_noise<span class="op">=</span><span class="va">False</span>):</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -652,28 +652,28 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>1580.030178</td>
-<td>0.266658</td>
+<td>1585.238775</td>
+<td>0.263172</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>1112.940990</td>
-<td>0.314812</td>
+<td>1110.306761</td>
+<td>0.313021</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>941.830733</td>
-<td>0.296188</td>
+<td>940.106882</td>
+<td>0.289308</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>804.471032</td>
-<td>0.317408</td>
+<td>817.843503</td>
+<td>0.314010</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
-<td>699.685857</td>
-<td>0.322196</td>
+<td>704.652525</td>
+<td>0.341349</td>
 </tr>
 </tbody>
 </table>
@@ -697,24 +697,24 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>0.146276</td>
-<td>16</td>
-<td>0.4425</td>
-<td>0.536286</td>
+<td>0.144991</td>
+<td>21</td>
+<td>0.43375</td>
+<td>0.606569</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>0.287767</td>
-<td>12</td>
-<td>0.1950</td>
-<td>0.356799</td>
+<td>0.281214</td>
+<td>13</td>
+<td>0.19250</td>
+<td>0.254597</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>0.492189</td>
+<td>0.492792</td>
 <td>10</td>
-<td>0.0750</td>
-<td>0.311376</td>
+<td>0.06750</td>
+<td>0.338863</td>
 </tr>
 </tbody>
 </table>
@@ -739,23 +739,23 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>0.218819</td>
+<td>0.384559</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>0.254314</td>
+<td>0.271149</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>0.260533</td>
+<td>0.272561</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>0.283702</td>
+<td>0.299350</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
-<td>0.320546</td>
+<td>0.337813</td>
 </tr>
 </tbody>
 </table>
@@ -777,7 +777,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 </div>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>K-Means vs Ward adjusted Rand index: 0.595</code></pre>
+<pre><code>K-Means vs Ward adjusted Rand index: 0.061</code></pre>
 </div>
 </div>
 </section>
@@ -788,7 +788,7 @@ Repeated nonmissing VINs in sample: 6</code></pre>
 </section>
 <section id="cluster-profiles" class="level2">
 <h2 class="anchored" data-anchor-id="cluster-profiles">Cluster Profiles</h2>
-<div id="a6023112" class="cell" data-execution_count="4">
+<div id="52b22728" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate cluster profiles for each clustering method</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, labels <span class="kw">in</span> assignments.items():</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    profile <span class="op">=</span> sample.assign(cluster<span class="op">=</span>labels)</span>
@@ -835,51 +835,51 @@ K-Means: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>177</td>
-<td>1997.5</td>
-<td>36434.0</td>
-<td>41888.00</td>
-<td>173</td>
+<td>225</td>
+<td>1997.0</td>
+<td>59162.217050</td>
+<td>40870.32</td>
+<td>220</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>176</td>
-<td>1995.0</td>
-<td>36500.0</td>
-<td>40761.00</td>
-<td>176</td>
+<td>117</td>
+<td>2017.0</td>
+<td>25000.000000</td>
+<td>43000.00</td>
+<td>117</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>30</td>
-<td>1997.0</td>
-<td>200658.5</td>
-<td>21625.00</td>
-<td>30</td>
+<td>58</td>
+<td>1996.5</td>
+<td>166000.000000</td>
+<td>22989.10</td>
+<td>57</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>267</td>
-<td>2018.0</td>
-<td>16000.0</td>
-<td>51000.00</td>
-<td>267</td>
+<td>176</td>
+<td>1994.0</td>
+<td>40000.000000</td>
+<td>43750.00</td>
+<td>176</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>91</td>
-<td>1996.0</td>
-<td>106000.0</td>
-<td>30830.69</td>
-<td>90</td>
+<td>155</td>
+<td>2018.0</td>
+<td>14837.459453</td>
+<td>57500.00</td>
+<td>155</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>59</td>
+<td>69</td>
 <td>1971.0</td>
-<td>15000.0</td>
-<td>50000.00</td>
-<td>59</td>
+<td>37000.000000</td>
+<td>36000.00</td>
+<td>68</td>
 </tr>
 </tbody>
 </table>
@@ -911,39 +911,39 @@ K-Means: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>67</td>
-<td>34</td>
-<td>76</td>
+<td>99</td>
+<td>42</td>
+<td>84</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
 <td>26</td>
-<td>13</td>
-<td>137</td>
+<td>49</td>
+<td>42</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>4</td>
-<td>23</td>
-<td>3</td>
+<td>13</td>
+<td>35</td>
+<td>10</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>86</td>
-<td>86</td>
-<td>95</td>
+<td>32</td>
+<td>14</td>
+<td>130</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>42</td>
-<td>26</td>
-<td>23</td>
+<td>51</td>
+<td>45</td>
+<td>59</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>12</td>
-<td>28</td>
-<td>19</td>
+<td>16</td>
+<td>39</td>
+<td>14</td>
 </tr>
 </tbody>
 </table>
@@ -983,63 +983,63 @@ K-Means: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>64</td>
-<td>12</td>
-<td>45</td>
-<td>26</td>
-<td>8</td>
-<td>21</td>
-<td>1</td>
+<td>82</td>
+<td>16</td>
+<td>57</td>
+<td>29</td>
+<td>7</td>
+<td>29</td>
+<td>5</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>35</td>
-<td>45</td>
-<td>66</td>
-<td>3</td>
-<td>26</td>
+<td>28</td>
+<td>30</td>
+<td>24</td>
+<td>2</td>
+<td>31</td>
 <td>0</td>
-<td>1</td>
+<td>2</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
+<td>9</td>
 <td>2</td>
-<td>1</td>
+<td>10</td>
+<td>2</td>
+<td>0</td>
+<td>31</td>
 <td>4</td>
-<td>0</td>
-<td>0</td>
-<td>22</td>
-<td>1</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>61</td>
-<td>35</td>
-<td>107</td>
-<td>17</td>
-<td>37</td>
-<td>2</td>
-<td>8</td>
+<td>38</td>
+<td>41</td>
+<td>68</td>
+<td>4</td>
+<td>24</td>
+<td>0</td>
+<td>1</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>35</td>
-<td>4</td>
-<td>21</td>
-<td>6</td>
-<td>2</td>
-<td>16</td>
+<td>36</td>
+<td>11</td>
+<td>82</td>
+<td>15</td>
 <td>7</td>
+<td>2</td>
+<td>2</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>6</td>
-<td>5</td>
-<td>17</td>
-<td>0</td>
-<td>0</td>
-<td>23</td>
 <td>8</td>
+<td>7</td>
+<td>23</td>
+<td>0</td>
+<td>0</td>
+<td>19</td>
+<td>12</td>
 </tr>
 </tbody>
 </table>
@@ -1091,83 +1091,83 @@ K-Means: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>36</td>
+<td>37</td>
 <td>5</td>
-<td>5</td>
+<td>17</td>
 <td>2</td>
-<td>5</td>
+<td>4</td>
 <td>16</td>
-<td>3</td>
-<td>40</td>
-<td>4</td>
+<td>13</td>
+<td>56</td>
+<td>7</td>
 <td>0</td>
-<td>29</td>
-<td>4</td>
-<td>28</td>
+<td>31</td>
+<td>2</td>
+<td>35</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>24</td>
+<td>9</td>
+<td>45</td>
 <td>0</td>
-<td>16</td>
-<td>10</td>
-<td>11</td>
-<td>16</td>
-<td>5</td>
-<td>24</td>
-<td>47</td>
+<td>1</td>
 <td>0</td>
-<td>6</td>
 <td>0</td>
-<td>17</td>
+<td>4</td>
+<td>1</td>
+<td>0</td>
+<td>4</td>
+<td>20</td>
+<td>29</td>
+<td>4</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>4</td>
+<td>6</td>
 <td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>4</td>
-<td>1</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>21</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">3</th>
-<td>9</td>
-<td>45</td>
-<td>49</td>
-<td>10</td>
-<td>10</td>
-<td>0</td>
-<td>24</td>
-<td>20</td>
-<td>4</td>
-<td>40</td>
-<td>19</td>
-<td>27</td>
-<td>10</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">4</th>
-<td>5</td>
-<td>5</td>
-<td>8</td>
 <td>2</td>
 <td>0</td>
 <td>0</td>
-<td>15</td>
-<td>19</td>
+<td>0</td>
+<td>9</td>
+<td>4</td>
+<td>3</td>
+<td>0</td>
+<td>3</td>
+<td>0</td>
+<td>31</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">3</th>
+<td>26</td>
+<td>0</td>
+<td>16</td>
+<td>9</td>
+<td>13</td>
+<td>16</td>
+<td>3</td>
+<td>22</td>
+<td>46</td>
+<td>0</td>
 <td>6</td>
 <td>0</td>
-<td>10</td>
+<td>19</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">4</th>
+<td>0</td>
+<td>5</td>
+<td>43</td>
+<td>12</td>
+<td>9</td>
+<td>0</td>
+<td>12</td>
+<td>21</td>
+<td>5</td>
+<td>36</td>
+<td>4</td>
 <td>1</td>
-<td>20</td>
+<td>7</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
@@ -1177,7 +1177,7 @@ K-Means: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>7</td>
 <td>0</td>
 <td>0</td>
-<td>48</td>
+<td>58</td>
 <td>0</td>
 <td>2</td>
 <td>0</td>
@@ -1220,51 +1220,19 @@ Ward: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>194</td>
-<td>1999.0</td>
-<td>94027.0</td>
-<td>28250.0</td>
-<td>192</td>
+<td>707</td>
+<td>2000.0</td>
+<td>32000.0</td>
+<td>45721.130</td>
+<td>701</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>194</td>
-<td>2018.0</td>
-<td>9950.0</td>
-<td>52425.0</td>
-<td>194</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">2</th>
-<td>126</td>
-<td>2003.0</td>
-<td>31216.0</td>
-<td>60500.0</td>
-<td>123</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">3</th>
-<td>195</td>
-<td>1995.0</td>
-<td>38000.0</td>
-<td>40022.0</td>
-<td>195</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">4</th>
-<td>54</td>
-<td>1970.0</td>
-<td>14000.0</td>
-<td>51850.0</td>
-<td>54</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">5</th>
-<td>37</td>
+<td>93</td>
 <td>1996.0</td>
-<td>192000.0</td>
-<td>22750.0</td>
-<td>37</td>
+<td>131000.0</td>
+<td>25280.865</td>
+<td>92</td>
 </tr>
 </tbody>
 </table>
@@ -1296,39 +1264,15 @@ Ward: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>49</td>
-<td>57</td>
-<td>88</td>
+<td>208</td>
+<td>181</td>
+<td>318</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
+<td>29</td>
 <td>43</td>
-<td>80</td>
-<td>71</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">2</th>
-<td>95</td>
-<td>7</td>
-<td>24</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">3</th>
-<td>32</td>
-<td>16</td>
-<td>147</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">4</th>
-<td>10</td>
-<td>26</td>
-<td>18</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">5</th>
-<td>8</td>
-<td>24</td>
-<td>5</td>
+<td>21</td>
 </tr>
 </tbody>
 </table>
@@ -1368,63 +1312,23 @@ Ward: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>54</td>
-<td>8</td>
+<td>177</td>
+<td>104</td>
+<td>249</td>
 <td>46</td>
-<td>26</td>
-<td>15</td>
-<td>37</td>
-<td>8</td>
+<td>67</td>
+<td>45</td>
+<td>19</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>34</td>
-<td>30</td>
-<td>80</td>
-<td>16</td>
-<td>26</td>
-<td>2</td>
-<td>6</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">2</th>
-<td>64</td>
-<td>11</td>
-<td>41</td>
-<td>4</td>
-<td>5</td>
-<td>0</td>
-<td>1</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">3</th>
-<td>41</td>
-<td>47</td>
-<td>75</td>
-<td>4</td>
-<td>27</td>
-<td>0</td>
-<td>1</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">4</th>
-<td>6</td>
-<td>5</td>
-<td>13</td>
-<td>0</td>
-<td>0</td>
-<td>23</td>
-<td>7</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">5</th>
-<td>4</td>
-<td>1</td>
-<td>5</td>
-<td>2</td>
-<td>0</td>
-<td>22</td>
+<td>24</td>
 <td>3</td>
+<td>15</td>
+<td>6</td>
+<td>2</td>
+<td>36</td>
+<td>7</td>
 </tr>
 </tbody>
 </table>
@@ -1476,99 +1380,35 @@ Ward: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>33</td>
-<td>19</td>
-<td>5</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>16</td>
+<td>71</td>
+<td>52</td>
+<td>74</td>
 <td>31</td>
-<td>2</td>
-<td>0</td>
-<td>33</td>
-<td>8</td>
-<td>47</td>
+<td>26</td>
+<td>32</td>
+<td>87</td>
+<td>88</td>
+<td>59</td>
+<td>40</td>
+<td>57</td>
+<td>31</td>
+<td>59</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>9</td>
-<td>28</td>
-<td>27</td>
-<td>9</td>
-<td>8</td>
-<td>0</td>
-<td>20</td>
-<td>17</td>
-<td>2</td>
-<td>32</td>
-<td>14</td>
-<td>21</td>
 <td>7</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">2</th>
 <td>3</td>
-<td>8</td>
-<td>27</td>
-<td>2</td>
-<td>5</td>
+<td>4</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>12</td>
 <td>16</td>
 <td>4</td>
-<td>32</td>
-<td>6</td>
+<td>0</td>
 <td>8</td>
-<td>11</td>
-<td>3</td>
 <td>1</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">3</th>
-<td>26</td>
-<td>0</td>
-<td>18</td>
-<td>13</td>
-<td>13</td>
-<td>16</td>
-<td>6</td>
-<td>24</td>
-<td>51</td>
-<td>0</td>
-<td>7</td>
-<td>0</td>
-<td>21</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">4</th>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>7</td>
-<td>0</td>
-<td>0</td>
-<td>47</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">5</th>
-<td>7</td>
-<td>0</td>
-<td>1</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>6</td>
-<td>0</td>
-<td>2</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>21</td>
+<td>38</td>
 </tr>
 </tbody>
 </table>
@@ -1605,43 +1445,43 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">-1</th>
-<td>354</td>
-<td>1997.0</td>
-<td>60850.000000</td>
-<td>44010.100</td>
-<td>352</td>
+<td>347</td>
+<td>1996.0</td>
+<td>60925.000000</td>
+<td>40250.000</td>
+<td>345</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">0</th>
-<td>111</td>
-<td>2016.0</td>
-<td>37000.000000</td>
-<td>44000.000</td>
-<td>111</td>
+<td>19</td>
+<td>1999.0</td>
+<td>NaN</td>
+<td>115500.000</td>
+<td>19</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">1</th>
-<td>98</td>
-<td>1995.5</td>
-<td>43000.000000</td>
-<td>42875.500</td>
-<td>98</td>
+<td>95</td>
+<td>1995.0</td>
+<td>44000.000000</td>
+<td>45000.000</td>
+<td>95</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">2</th>
 <td>54</td>
-<td>2019.5</td>
+<td>2018.0</td>
 <td>40890.000000</td>
 <td>58500.000</td>
 <td>54</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">3</th>
-<td>5</td>
-<td>1977.0</td>
-<td>620.000000</td>
-<td>100000.000</td>
-<td>5</td>
+<td>18</td>
+<td>2000.0</td>
+<td>44117.341000</td>
+<td>25625.000</td>
+<td>18</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">4</th>
@@ -1654,90 +1494,130 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">5</th>
 <td>10</td>
-<td>1992.5</td>
+<td>1991.5</td>
 <td>NaN</td>
 <td>43500.000</td>
 <td>10</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">6</th>
-<td>29</td>
-<td>1997.0</td>
-<td>38362.000000</td>
-<td>70460.000</td>
-<td>26</td>
+<td>88</td>
+<td>2018.0</td>
+<td>NaN</td>
+<td>41375.000</td>
+<td>88</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">7</th>
-<td>8</td>
-<td>1983.0</td>
-<td>42000.000000</td>
-<td>11125.000</td>
-<td>8</td>
+<td>11</td>
+<td>1991.0</td>
+<td>50348.449388</td>
+<td>66000.000</td>
+<td>9</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">8</th>
+<td>23</td>
+<td>1997.5</td>
+<td>38362.000000</td>
+<td>86840.000</td>
+<td>21</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">9</th>
 <td>16</td>
 <td>2019.5</td>
 <td>NaN</td>
 <td>36000.000</td>
 <td>16</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">9</th>
-<td>12</td>
-<td>2018.5</td>
-<td>2250.000000</td>
-<td>103500.000</td>
-<td>12</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">10</th>
 <td>7</td>
-<td>2012.0</td>
-<td>62175.625002</td>
-<td>36676.300</td>
+<td>1983.0</td>
+<td>46000.000000</td>
+<td>11250.000</td>
 <td>7</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">11</th>
-<td>18</td>
-<td>1999.0</td>
-<td>42000.000000</td>
-<td>31250.000</td>
-<td>18</td>
+<td>6</td>
+<td>2011.5</td>
+<td>60868.812501</td>
+<td>41198.715</td>
+<td>6</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">12</th>
+<td>15</td>
+<td>2021.0</td>
+<td>3500.000000</td>
+<td>76500.000</td>
+<td>15</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">13</th>
 <td>6</td>
 <td>2011.5</td>
 <td>34543.025100</td>
 <td>51852.895</td>
 <td>6</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">13</th>
-<td>11</td>
-<td>1995.0</td>
-<td>17000.000000</td>
-<td>42000.000</td>
-<td>11</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">14</th>
-<td>15</td>
-<td>2015.0</td>
-<td>12000.000000</td>
-<td>73000.000</td>
-<td>15</td>
+<td>5</td>
+<td>1969.0</td>
+<td>50920.000000</td>
+<td>40700.000</td>
+<td>4</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">15</th>
-<td>8</td>
-<td>1970.0</td>
-<td>719.500000</td>
-<td>80000.000</td>
-<td>8</td>
+<td>10</td>
+<td>2016.0</td>
+<td>16500.000000</td>
+<td>64750.500</td>
+<td>10</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">16</th>
+<td>9</td>
+<td>1995.0</td>
+<td>17000.000000</td>
+<td>60500.000</td>
+<td>9</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">17</th>
+<td>5</td>
+<td>1966.0</td>
+<td>7000.000000</td>
+<td>42225.000</td>
+<td>5</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">18</th>
+<td>5</td>
+<td>2011.0</td>
+<td>5610.980130</td>
+<td>79992.260</td>
+<td>5</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">19</th>
+<td>7</td>
+<td>1977.0</td>
+<td>NaN</td>
+<td>29700.000</td>
+<td>7</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">20</th>
+<td>6</td>
+<td>1972.5</td>
+<td>2910.500000</td>
+<td>66634.500</td>
+<td>6</td>
 </tr>
 </tbody>
 </table>
@@ -1769,32 +1649,32 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">-1</th>
-<td>150</td>
-<td>88</td>
-<td>116</td>
+<td>142</td>
+<td>93</td>
+<td>112</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">0</th>
-<td>21</td>
-<td>48</td>
-<td>42</td>
+<td>4</td>
+<td>3</td>
+<td>12</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">1</th>
 <td>10</td>
 <td>5</td>
-<td>83</td>
+<td>80</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">2</th>
-<td>7</td>
-<td>23</td>
-<td>24</td>
+<td>5</td>
+<td>27</td>
+<td>22</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">3</th>
-<td>1</td>
-<td>4</td>
+<td>0</td>
+<td>18</td>
 <td>0</td>
 </tr>
 <tr class="even">
@@ -1811,63 +1691,93 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">6</th>
-<td>14</td>
-<td>4</td>
-<td>11</td>
+<td>15</td>
+<td>43</td>
+<td>30</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">7</th>
+<td>6</td>
 <td>2</td>
-<td>2</td>
-<td>4</td>
+<td>3</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">8</th>
+<td>12</td>
+<td>4</td>
+<td>7</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">9</th>
 <td>4</td>
 <td>0</td>
 <td>12</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">9</th>
-<td>5</td>
-<td>6</td>
-<td>1</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">10</th>
-<td>5</td>
-<td>0</td>
 <td>2</td>
+<td>1</td>
+<td>4</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">11</th>
-<td>0</td>
-<td>18</td>
-<td>0</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">12</th>
 <td>5</td>
 <td>0</td>
 <td>1</td>
 </tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">12</th>
+<td>3</td>
+<td>8</td>
+<td>4</td>
+</tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">13</th>
-<td>3</td>
-<td>2</td>
-<td>6</td>
+<td>5</td>
+<td>0</td>
+<td>1</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">14</th>
-<td>3</td>
+<td>1</td>
 <td>4</td>
-<td>8</td>
+<td>0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">15</th>
-<td>1</td>
 <td>3</td>
 <td>4</td>
+<td>3</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">16</th>
+<td>2</td>
+<td>2</td>
+<td>5</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">17</th>
+<td>2</td>
+<td>2</td>
+<td>1</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">18</th>
+<td>4</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">19</th>
+<td>6</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">20</th>
+<td>0</td>
+<td>4</td>
+<td>2</td>
 </tr>
 </tbody>
 </table>
@@ -1907,41 +1817,41 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">-1</th>
-<td>109</td>
+<td>106</td>
 <td>42</td>
-<td>104</td>
+<td>99</td>
 <td>14</td>
-<td>10</td>
-<td>54</td>
-<td>21</td>
+<td>11</td>
+<td>57</td>
+<td>18</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">0</th>
-<td>26</td>
-<td>28</td>
-<td>26</td>
-<td>1</td>
-<td>27</td>
+<td>8</td>
 <td>0</td>
-<td>3</td>
+<td>10</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">1</th>
-<td>18</td>
-<td>17</td>
-<td>36</td>
+<td>16</td>
+<td>16</td>
+<td>37</td>
 <td>0</td>
-<td>26</td>
+<td>25</td>
 <td>0</td>
 <td>1</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">2</th>
-<td>12</td>
-<td>2</td>
-<td>36</td>
+<td>10</td>
+<td>3</td>
+<td>40</td>
 <td>0</td>
-<td>4</td>
+<td>1</td>
 <td>0</td>
 <td>0</td>
 </tr>
@@ -1952,8 +1862,8 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>5</td>
-<td>0</td>
+<td>16</td>
+<td>2</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">4</th>
@@ -1977,26 +1887,36 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">6</th>
-<td>18</td>
-<td>5</td>
-<td>6</td>
+<td>17</td>
+<td>30</td>
+<td>14</td>
+<td>1</td>
+<td>25</td>
 <td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
+<td>1</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">7</th>
+<td>10</td>
+<td>0</td>
 <td>1</td>
 <td>0</td>
-<td>5</td>
-<td>2</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">8</th>
+<td>12</td>
+<td>6</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">9</th>
 <td>0</td>
 <td>0</td>
 <td>1</td>
@@ -2005,41 +1925,31 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">9</th>
-<td>3</td>
-<td>1</td>
-<td>8</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">10</th>
+<td>1</td>
+<td>0</td>
+<td>4</td>
 <td>2</td>
-<td>0</td>
-<td>5</td>
-<td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">11</th>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>17</td>
-<td>1</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">12</th>
 <td>2</td>
 <td>0</td>
 <td>4</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">12</th>
+<td>3</td>
+<td>4</td>
+<td>8</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -2048,8 +1958,8 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">13</th>
 <td>2</td>
+<td>0</td>
 <td>4</td>
-<td>5</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -2057,22 +1967,72 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">14</th>
-<td>4</td>
 <td>2</td>
-<td>9</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">15</th>
+<td>2</td>
+<td>1</td>
+<td>7</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">16</th>
+<td>2</td>
+<td>3</td>
+<td>4</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 </tr>
 <tr class="odd">
-<th data-quarto-table-cell-role="th">15</th>
+<th data-quarto-table-cell-role="th">17</th>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">18</th>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">19</th>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>8</td>
+<td>3</td>
+<td>4</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">20</th>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>4</td>
 <td>0</td>
 </tr>
 </tbody>
@@ -2125,51 +2085,51 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">-1</th>
-<td>22</td>
-<td>12</td>
-<td>29</td>
-<td>22</td>
-<td>10</td>
-<td>9</td>
-<td>69</td>
-<td>59</td>
-<td>25</td>
-<td>10</td>
 <td>23</td>
+<td>13</td>
+<td>24</td>
+<td>20</td>
+<td>17</td>
+<td>10</td>
+<td>61</td>
+<td>58</td>
+<td>27</td>
+<td>7</td>
+<td>24</td>
 <td>9</td>
-<td>55</td>
+<td>54</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">0</th>
-<td>8</td>
-<td>41</td>
+<td>0</td>
+<td>3</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>5</td>
 <td>0</td>
 <td>0</td>
-<td>2</td>
-<td>25</td>
-<td>23</td>
-<td>7</td>
+<td>0</td>
+<td>0</td>
+<td>11</td>
+<td>1</td>
+<td>4</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">1</th>
 <td>13</td>
 <td>0</td>
 <td>14</td>
+<td>0</td>
 <td>2</td>
-<td>4</td>
 <td>11</td>
-<td>1</td>
+<td>2</td>
 <td>11</td>
-<td>31</td>
+<td>30</td>
 <td>0</td>
 <td>4</td>
 <td>0</td>
-<td>7</td>
+<td>8</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">2</th>
@@ -2179,10 +2139,10 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>3</td>
 <td>0</td>
 <td>0</td>
-<td>2</td>
+<td>1</td>
 <td>0</td>
 <td>1</td>
-<td>21</td>
+<td>22</td>
 <td>0</td>
 <td>0</td>
 <td>4</td>
@@ -2195,13 +2155,13 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>5</td>
+<td>2</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>0</td>
+<td>16</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">4</th>
@@ -2237,14 +2197,46 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">6</th>
+<td>7</td>
+<td>37</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
 <td>3</td>
-<td>1</td>
 <td>0</td>
 <td>0</td>
 <td>4</td>
+<td>13</td>
+<td>22</td>
+<td>2</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">7</th>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">8</th>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>2</td>
 <td>9</td>
 <td>0</td>
-<td>10</td>
+<td>6</td>
 <td>0</td>
 <td>0</td>
 <td>2</td>
@@ -2252,23 +2244,7 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 </tr>
 <tr class="odd">
-<th data-quarto-table-cell-role="th">7</th>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>1</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>2</td>
-<td>0</td>
-<td>2</td>
-<td>0</td>
-<td>3</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">8</th>
+<th data-quarto-table-cell-role="th">9</th>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -2283,42 +2259,28 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">9</th>
-<td>0</td>
-<td>0</td>
-<td>1</td>
-<td>0</td>
-<td>2</td>
-<td>0</td>
-<td>3</td>
-<td>0</td>
-<td>0</td>
-<td>4</td>
-<td>0</td>
-<td>0</td>
-<td>2</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">10</th>
 <td>0</td>
 <td>0</td>
-<td>5</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>1</td>
-<td>0</td>
-<td>1</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>3</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">11</th>
 <td>0</td>
 <td>0</td>
+<td>5</td>
+<td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -2328,11 +2290,25 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>0</td>
-<td>17</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">12</th>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>4</td>
+<td>1</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>4</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">13</th>
 <td>0</td>
 <td>1</td>
 <td>4</td>
@@ -2347,34 +2323,18 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <td>0</td>
 <td>0</td>
 </tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">13</th>
-<td>2</td>
-<td>0</td>
-<td>0</td>
-<td>1</td>
-<td>1</td>
-<td>3</td>
-<td>0</td>
-<td>0</td>
-<td>3</td>
-<td>0</td>
-<td>0</td>
-<td>0</td>
-<td>1</td>
-</tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">14</th>
 <td>0</td>
 <td>0</td>
-<td>2</td>
-<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
 <td>5</td>
 <td>0</td>
-<td>3</td>
 <td>0</td>
 <td>0</td>
-<td>3</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
@@ -2383,11 +2343,91 @@ DBSCAN: cluster -1 represents DBSCAN noise when present</code></pre>
 <th data-quarto-table-cell-role="th">15</th>
 <td>0</td>
 <td>0</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">16</th>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">17</th>
 <td>0</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
-<td>8</td>
+<td>0</td>
+<td>0</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">18</th>
+<td>0</td>
+<td>0</td>
+<td>4</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">19</th>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>7</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">20</th>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>6</td>
 <td>0</td>
 <td>0</td>
 <td>0</td>
