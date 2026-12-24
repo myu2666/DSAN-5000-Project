@@ -8,19 +8,19 @@ If you are working as a team, at the end, you can duplicate the project and add 
 
 ## To-do
 
-[ ] Explore possible topics by brainstorming with GPT
-[ ] Get at least 5 articles for lit review
-[ ] Write lit review
-[ ] Find an API to use for data collection
-[ ] Finish collection code
-[ ] Explain data collection methods
-[ ] Finish cleaning code
-[ ] Explain data cleaning methods
-[ ] Finish EDA
-[ ] Work on Unsupervised Learning dimensionality reduction
-[ ] Work on Unsupervised Learning clustering
-[ ] Work on Supervised Learning model selection
-[ ] Work on Supervised Learning model training
-[ ] Evaluate Supervised Learning models
-[ ] Work on model interpretation
-[ ] Finalize project report
+- [ ] Explore possible topics by brainstorming with GPT
+- [ ] Get at least 5 articles for lit review
+- [ ] Write lit review
+- [ ] Find an API to use for data collection
+- [ ] Finish collection code
+- [ ] Explain data collection methods
+- [ ] Finish cleaning code
+- [ ] Explain data cleaning methods
+- [ ] Finish EDA
+- [ ] Work on Unsupervised Learning dimensionality reduction
+- [ ] Work on Unsupervised Learning clustering
+- [ ] Work on Supervised Learning model selection
+- [ ] Work on Supervised Learning model training
+- [ ] Evaluate Supervised Learning models
+- [ ] Work on model interpretation
+- [ ] Finalize project report
