@@ -1,12 +1,10 @@
 ---
-title: "Supervised Learning"
+title: "Unsupervised Learning"
 ---
 
-## Data Preprocessing and Leakage Controls
+## Data and Feature Preparation
 
-The following analysis predicts an individual sold-auction outcome using characteristics that could be known before the sale: reported make, vehicle year, normalized mileage, and drivetrain. These four features are selected explicitly for all three tasks. They do not include price, transmission, body style, result status, listing text, currency, identifiers, or auction date. Make and drivetrain can still be strongly associated with the classification labels; these tasks should not be mistaken for price forecasts.
-
-The auction end date is used only for chronological splitting and to validate vehicle year. This is a retrospective proxy for a pre-sale date, not a feature or a guarantee that every listing attribute was known at listing time. Rows with missing dates or targets are excluded separately per task. Known VINs occurring in later partitions are removed from earlier partitions; missing or inconsistent VINs can still allow repeated vehicles across partitions.
+The following analyzes a reproducible sample of up to 800 auction records, rather than the entire dataset, to keep clustering manageable. Each row is an auction, not necessarily a unique vehicle, as vehicles can repeat both on the same site and across different sites. The clustering inputs are vehicle year, mileage in miles, and drivetrain. Transmission, body style, make, and USD price are excluded from the inputs and used only to describe the results. This avoids treating an input label as independent confirmation of a cluster. Missing numeric values are median-imputed, missing drivetrain is a separate category, and numeric features are standardized; one-hot drivetrain indicators are not scaled. Consequently, the relative weight of these features affects distances.
 
 ```{python}
 from pathlib import Path
@@ -15,21 +13,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from IPython.display import display
+from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans
 from sklearn.compose import ColumnTransformer
-from sklearn.dummy import DummyClassifier, DummyRegressor
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.decomposition import PCA
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.metrics import (
-    ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score,
-    classification_report, f1_score, mean_absolute_error, mean_squared_error,
-    precision_score, r2_score, recall_score, roc_auc_score,
-)
-from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
+from sklearn.manifold import TSNE, trustworthiness
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.neighbors import NearestNeighbors
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-# Set random seed and define project root
+# Set random seed for reproducibility
 SEED = 42
 root = next(
     (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "_quarto.yml").is_file()),
@@ -37,13 +31,11 @@ root = next(
 )
 if root is None:
     raise RuntimeError("Run from the project directory or a subdirectory.")
-
-# Load the cleaned data and validate required columns
 data_path = root / "data" / "processed-data" / "enthusiast_model_targets.csv"
 data = pd.read_csv(data_path, low_memory=False)
 required = [
     "id", "vin", "auction_end_at", "year", "mileage", "mileage_unit",
-    "drivetrain", "listing_make", "target_price_usd", "target_transmission",
+    "drivetrain", "query_make", "target_price_usd", "target_transmission",
     "target_body_style",
 ]
 
@@ -64,7 +56,6 @@ year = pd.to_numeric(data["year"], errors="coerce")
 data["vehicle_year"] = year.where(
     (year >= 1900) & (year <= data["auction_date"].dt.year + 1)
 )
-
 # Preprocess mileage
 mileage = pd.to_numeric(data["mileage"], errors="coerce")
 unit = data["mileage_unit"].astype("string").str.strip().str.lower()
@@ -72,365 +63,260 @@ data["mileage_miles"] = (mileage * unit.map({"mi": 1.0, "km": 0.621371})).where(
     np.isfinite(mileage) & (mileage > 0)
 )
 
-# Preprocess drivetrain and listing make
-for column in ["listing_make", "drivetrain"]:
-    data[column] = data[column].fillna("Unknown").astype(str).str.strip()
-    data.loc[data[column].eq(""), column] = "Unknown"
-
-# Preprocess VIN group
-data["vin_group"] = data["vin"].astype("string").str.strip().str.upper().replace("", pd.NA)
+# Preprocess drivetrain
+data["drivetrain"] = data["drivetrain"].fillna("Unknown").astype(str).str.strip()
+data.loc[data["drivetrain"].eq(""), "drivetrain"] = "Unknown"
 
 # Preprocess target price
-data["price_target"] = pd.to_numeric(data["target_price_usd"], errors="coerce")
-data.loc[~np.isfinite(data["price_target"]) | (data["price_target"] <= 0), "price_target"] = np.nan
+data["price_usd"] = pd.to_numeric(data["target_price_usd"], errors="coerce")
+data.loc[~np.isfinite(data["price_usd"]) | (data["price_usd"] <= 0), "price_usd"] = np.nan
 
-# Define features for modeling
-features = ["vehicle_year", "mileage_miles", "listing_make", "drivetrain"]
-print(f"Auction records: {len(data):,}; records without usable date: {data['auction_date'].isna().sum():,}")
-display(data[features + ["price_target", "target_transmission", "target_body_style"]].isna().sum().to_frame("Missing"))
+# Sample and prepare features for analysis
+sample = data.sample(n=min(800, len(data)), random_state=SEED).copy()
+features = ["vehicle_year", "mileage_miles", "drivetrain"]
+if len(sample) < 31 or sample[features[:2]].isna().all().any():
+    raise ValueError("Insufficient records or usable numeric features for this analysis.")
+
+# Display initial sample statistics before imputation
+print(f"Records analyzed: {len(sample):,} of {len(data):,}")
+print(f"Repeated nonmissing VINs in sample: {sample['vin'].dropna().duplicated().sum()}")
+display(sample[features].isna().sum().to_frame("Missing before imputation"))
+print(f"Unknown drivetrain: {sample['drivetrain'].eq('Unknown').sum()}")
+
+# Preprocess features for analysis
+preprocess = ColumnTransformer([
+    ("numeric", Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
+    ]), features[:2]),
+    ("drivetrain", OneHotEncoder(handle_unknown="ignore"), ["drivetrain"]),
+], sparse_threshold=0)
+X = preprocess.fit_transform(sample[features])
+feature_names = preprocess.get_feature_names_out()
 ```
 
-### Splits, preprocessing, and model selection
+## Dimensionality Reduction
 
-Each task uses the first 70% of distinct auction dates for training, the next 15% for validation, and the final 15% for testing; proportions refer to distinct dates, not exact row counts. VIN overlap is removed from earlier partitions, retaining the later observation. Within training, three expanding time folds tune two small hyperparameter grids, again removing VIN overlap. Classes absent from a fold's training data or the outer training set are reported and retained in validation or test evaluation: the models cannot predict them. Folds with fewer than two training classes are skipped. The validation set selects between fitted candidate models; the untouched test set evaluates only the selected model and the baseline.
+PCA and t-SNE provide two-dimensional views of the same prepared vehicle features. Once again, interpretations below describe the current 800-record sample with seed 42 and may be revisited if the data or settings change. Mileage is either missing or unavailable for 360 records and is median-imputed for the analysis, which will affect both the embeddings and the clustering results.
 
-Median imputation, standardization, and one-hot encoding are fitted inside each training fold. Missing make and drivetrain are represented as `Unknown`, and previously unseen categories are ignored by the encoder. Keeping these steps inside the pipeline prevents validation and test observations from determining imputation values or scaling.
+### PCA Interpretation
 
-#### Candidate models and tuning
+PCA combines the original features into new axes that summarize variation in the sample. The first two components explain about 74.8% of the variation in the prepared features; four components are needed to exceed 90%. The two-dimensional plot therefore provides a useful overview but does not show every difference between vehicles.
 
-- **Price:** A median-price baseline provides a simple reference. Ridge
-regression estimates a regularized linear relationship, while a random forest averages decision trees that can capture nonlinear patterns and
-interactions. Ridge is tested with `alpha` values of 1 and 10; the forest
-uses 60 trees and tests minimum leaf sizes of 3 and 10.
-- **Transmission and body style:** A majority-class baseline always predicts
-the most frequent training class. Logistic regression provides a linear
-classifier; a random forest provides a nonlinear alternative. Logistic
-regression tests `C` values of 0.1 and 1, and each forest tests the same
-tree and leaf settings as the price model.
+The first component contrasts newer, lower-mileage vehicles with older, higher-mileage vehicles. The second is influenced positively by both year and mileage. These are patterns in the standardized, imputed inputs, but do not necessarily imply that year or mileage causes a particular price. While year and mileage are known price influencers, other factors also contribute to vehicle pricing and it shouldn't be assumed that these components capture all relevant influences.
 
-For each candidate, three expanding chronological folds within the training period select its hyperparameter setting. The price grid uses negative MAE as its cross-validation score, so a value closer to zero is better. Both classification grids use macro F1, which averages class-specific F1 scores and gives each represented class equal weight. If a later fold contains a class absent from its training portion, the code reports it and retains those records in scoring; that model cannot predict the unseen class.
+### t-SNE Interpretation
 
-The best-tuned candidates are then compared on the separate validation period: lowest MAE for price and highest macro F1 for classification. The selected candidate remains fitted on the training data and is compared with its simple baseline on the later held-out test period; validation data are not added to training. This small search compares a few plausible options, not every possible model or hyperparameter.
-
-#### Selection in the current run
-
-| Task | Linear-model validation score | Forest validation score | Selected |
-|---|---:|---:|---|
-| Price | Ridge MAE: $48,052 | MAE: $38,366 | Random forest |
-| Transmission | Logistic macro F1: 0.824 | Macro F1: 0.882 | Random forest |
-| Body style | Logistic macro F1: 0.593 | Macro F1: 0.654 | Random forest |
-
-For all three forests, the selected minimum leaf size was 3. The forest's transmission and body-style cross-validation scores were slightly lower than the corresponding logistic-regression scores, but selection between model families used the separate validation period.
+t-SNE places records with similar prepared features near each other to make local patterns easier to see. At perplexity 10, the t-SNE embedding shows clear local clusters of vehicles with similar features, reflecting the high trustworthiness score. At perplexity 30, the embedding may reveals what appears to be broader, more diffuse structures while still preserving local neighborhoods. In this sample, the 10-neighbor trustworthiness scores are about 0.997 at perplexity 10 and 0.998 at perplexity 30, compared with 0.943 for two-dimensional PCA. This indicates strong local preservation under that measure.
 
 ```{python}
 
-# Helper functions for VIN overlap removal and task splits
-def without_later_vins(earlier, later):
-    later_vins = later["vin_group"].dropna().unique()
-    return earlier.loc[~earlier["vin_group"].isin(later_vins)].copy()
+# Perform PCA and t-SNE on the prepared features
+pca = PCA().fit(X)
 
-# Function to split data into training, validation, and test sets based on auction dates
-def task_splits(target, allowed=None):
+# Transform features into 2D PCA space for visualization
+pca_2d = pca.transform(X)[:, :2]
+components_90 = int(np.searchsorted(np.cumsum(pca.explained_variance_ratio_), 0.90) + 1)
+print(f"Components for at least 90% explained variance: {components_90}")
+display(pd.DataFrame(
+    pca.components_[:2].T, index=feature_names, columns=["PC1", "PC2"]
+).round(3))
 
-    # Filter eligible records based on target and allowed classes
-    eligible = data.dropna(subset=["auction_date", target]).copy()
-    if allowed is not None:
-        eligible = eligible[eligible[target].isin(allowed)].copy()
-    
-    # Sort eligible records by auction date
-    eligible = eligible.sort_values("auction_date").reset_index(drop=True)
-    dates = np.sort(eligible["auction_date"].unique())
-    if len(dates) < 10:
-        raise ValueError(f"Insufficient distinct auction dates for {target}.")
+# Determine suitable perplexities for t-SNE based on sample size
+perplexities = [value for value in (10, 30) if value < len(sample)]
+embeddings = {}
 
-    # Determine split points for training, validation, and test sets
-    first, second = int(len(dates) * 0.70), int(len(dates) * 0.85)
+# Compute t-SNE embeddings for each suitable perplexity
+for perplexity in perplexities:
+    # Compute t-SNE embedding for the current perplexity
+    embeddings[perplexity] = TSNE(
+        n_components=2, perplexity=perplexity, init="pca",
+        learning_rate="auto", random_state=SEED,
+    ).fit_transform(X)
 
-    # Split eligible records into training, validation, and test sets
-    train = eligible[eligible["auction_date"] < dates[first]].copy()
+# Compute trustworthiness for PCA and t-SNE embeddings
+diagnostics = {"PCA (2 components)": trustworthiness(X, pca_2d, n_neighbors=10)}
+diagnostics.update({
+    f"t-SNE perplexity {p}": trustworthiness(X, coordinates, n_neighbors=10)
+    for p, coordinates in embeddings.items()
+})
 
-    # Create validation and test sets based on auction dates
-    validation = eligible[(eligible["auction_date"] >= dates[first]) & (eligible["auction_date"] < dates[second])].copy()
+# Display trustworthiness diagnostics for PCA and t-SNE embeddings
+display(pd.Series(diagnostics, name="Trustworthiness (10 neighbors)").to_frame())
 
-    # Apply VIN overlap removal to ensure no VIN appears in multiple splits
-    test = eligible[eligible["auction_date"] >= dates[second]].copy()
-    validation = without_later_vins(validation, test)
-    train = without_later_vins(train, pd.concat([validation, test]))
-    if min(len(train), len(validation), len(test)) == 0:
-        raise ValueError(f"Empty partition after VIN overlap removal for {target}.")
-    print(f"\n{target}: {len(eligible)} eligible records; train={len(train)}, validation={len(validation)}, test={len(test)}")
+# Visualize PCA cumulative explained variance and embeddings
+fig, axes = plt.subplots(1, 2 + len(embeddings), figsize=(5 * (2 + len(embeddings)), 4))
 
-    # Print date ranges for each split
-    for name, part in [("train", train), ("validation", validation), ("test", test)]:
-        print(f"{name}: {part['auction_date'].min().date()} to {part['auction_date'].max().date()}")
-    if allowed is not None:
-        classes = set(train[target])
-        if len(classes) < 2:
-            raise ValueError(f"Training data contain fewer than two classes for {target}.")
-        for name, part in [("train", train), ("validation", validation), ("test", test)]:
-            print(f"{name} class counts: {part[target].value_counts().to_dict()}")
-            unseen = set(part[target]) - classes
-            if unseen:
-                print(f"WARNING: {name} has classes not seen in training: {sorted(unseen)}")
-    return train.reset_index(drop=True), validation.reset_index(drop=True), test.reset_index(drop=True)
-
-# Function to generate time-based folds for cross-validation
-def time_folds(train, target, classification):
-
-    # Generate time-based folds for cross-validation
-    dates = np.sort(train["auction_date"].unique())
-    folds = []
-
-    # Create time-based splits
-    for earlier, later in TimeSeriesSplit(n_splits=3).split(dates):
-
-        # Determine training and holdout sets based on auction dates
-        fit = train[train["auction_date"].isin(dates[earlier])]
-        hold = train[train["auction_date"].isin(dates[later])]
-        fit = without_later_vins(fit, hold)
-
-        # Skip folds with empty training or holdout sets
-        if fit.empty or hold.empty:
-            print(f"Skipping empty time fold for {target}.")
-            continue
-        
-        # Check for classification-specific conditions in the training and holdout sets
-        if classification:
-            if len(fit[target].unique()) < 2:
-                print(f"Skipping time fold with fewer than two training classes for {target}.")
-                continue
-
-            # Report holdout classes not seen in training
-            unseen = set(hold[target]) - set(fit[target])
-            if unseen:
-                print(f"WARNING: time fold has classes not seen in training for {target}: {sorted(unseen)}")
-
-        folds.append((fit.index.to_numpy(), hold.index.to_numpy()))
-    if len(folds) < 2:
-        raise ValueError(f"Fewer than two usable chronological folds for {target}.")
-    return folds
-
-# Function to create a machine learning pipeline with preprocessing and model steps
-def make_pipeline(model):
-
-    # Define preprocessing steps for numeric and categorical features
-    preparation = ColumnTransformer([
-        ("numeric", Pipeline([
-            ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
-            ("scale", StandardScaler()),
-        ]), features[:2]),
-        ("categorical", OneHotEncoder(handle_unknown="ignore"), features[2:]),
-    ])
-    return Pipeline([("prepare", preparation), ("model", model)])
-
-
-def run_task(target, candidates, classification=False, allowed=None):
-    train, validation, test = task_splits(target, allowed)
-    folds = time_folds(train, target, classification)
-    score = "f1_macro" if classification else "neg_mean_absolute_error"
-    tuned, results = {}, []
-    for name, (model, grid) in candidates.items():
-        search = GridSearchCV(
-            make_pipeline(model), grid, cv=folds, scoring=score,
-            n_jobs=1, error_score="raise",
-        )
-        search.fit(train[features], train[target])
-        prediction = search.predict(validation[features])
-        validation_score = (
-            f1_score(validation[target], prediction, average="macro", zero_division=0)
-            if classification else mean_absolute_error(validation[target], prediction)
-        )
-        tuned[name] = search
-        results.append({
-            "model": name, "CV score": search.best_score_,
-            "validation macro F1" if classification else "validation MAE (USD)": validation_score,
-            "parameters": str(search.best_params_),
-        })
-    results = pd.DataFrame(results).set_index("model")
-    display(results)
-    selection = "validation macro F1" if classification else "validation MAE (USD)"
-    chosen = results[selection].idxmax() if classification else results[selection].idxmin()
-    print(f"Selected on validation: {chosen}")
-    baseline = make_pipeline(DummyClassifier(strategy="most_frequent") if classification else DummyRegressor(strategy="median"))
-    baseline.fit(train[features], train[target])
-    return train, validation, test, tuned[chosen], baseline
-```
-
-## Price Regression
-
-The baseline always predicts the training median. Cross-validation and validation select a candidate by mean absolute error (MAE); lower is better. The test comparison reports MAE, root mean squared error (RMSE), and R-squared. Cross-validation scores are negative MAE, so values closer to zero are better. A large RMSE relative to MAE can indicate unusually large errors.
-
-```{python}
-
-# Define features for regression
-regression_candidates = {
-    "Ridge": (Ridge(), {"model__alpha": [1.0, 10.0]}),
-    "Random forest": (RandomForestRegressor(n_estimators=60, random_state=SEED, n_jobs=1),
-                      {"model__min_samples_leaf": [3, 10]}),
-}
-
-# Run regression task with defined candidates
-reg_train, reg_val, reg_test, reg_model, reg_baseline = run_task(
-    "price_target", regression_candidates
-)
-
-# Evaluate regression models on the test set
-reg_results = []
-for name, model in [("Median baseline", reg_baseline), ("Selected model", reg_model)]:
-
-    # Make predictions on the test set
-    pred = model.predict(reg_test[features])
-
-    # Compute evaluation metrics for the test set
-    reg_results.append({
-        "model": name, "MAE (USD)": mean_absolute_error(reg_test["price_target"], pred),
-        "RMSE (USD)": np.sqrt(mean_squared_error(reg_test["price_target"], pred)),
-        "R-squared": r2_score(reg_test["price_target"], pred),
-    })
-
-# Visualize regression predictions and residuals
-display(pd.DataFrame(reg_results).set_index("model"))
-
-# Prepare actual and predicted values for visualization
-actual = reg_test["price_target"]
-predicted = reg_model.predict(reg_test[features])
-
-# Create scatter plots for predictions and residuals
-fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-axes[0].scatter(actual, predicted, alpha=0.4, s=15)
-limit = max(actual.max(), predicted.max())
-axes[0].plot([0, limit], [0, limit], color="black", linestyle="--")
-axes[0].set(title="Held-out price predictions", xlabel="Actual USD", ylabel="Predicted USD")
-axes[1].scatter(actual, predicted - actual, alpha=0.4, s=15)
-axes[1].axhline(0, color="black", linestyle="--")
-axes[1].set(title="Held-out residuals", xlabel="Actual USD", ylabel="Predicted minus actual USD")
+# Plot PCA cumulative explained variance and 2D embeddings for PCA and t-SNE
+axes[0].plot(range(1, len(pca.explained_variance_ratio_) + 1),
+             np.cumsum(pca.explained_variance_ratio_), marker="o")
+axes[0].axhline(0.9, color="gray", linestyle="--")
+axes[0].set(title="PCA cumulative explained variance", xlabel="Components", ylabel="Fraction")
+axes[1].scatter(pca_2d[:, 0], pca_2d[:, 1], s=10, alpha=0.5)
+axes[1].set(title="PCA", xlabel="PC1", ylabel="PC2")
+for ax, (perplexity, coordinates) in zip(axes[2:], embeddings.items()):
+    ax.scatter(coordinates[:, 0], coordinates[:, 1], s=10, alpha=0.5)
+    ax.set(title=f"t-SNE, perplexity {perplexity}", xlabel="Dimension 1", ylabel="Dimension 2")
 plt.tight_layout()
 plt.show()
 ```
 
-## Transmission Classification
+### Comparison of Dimensionality Reduction Techniques
 
-The baseline predicts the most common training class. Tune and select classifiers by macro F1, which gives each class equal weight. The test table also reports manual-class precision, recall, F1, accuracy, and ROC-AUC when both classes are present.
+t-SNE demonstrates strong local structure preservation, as indicated by the high trustworthiness scores, higher even than PCA. This suggests that the embeddings can reveal meaningful local clusters of vehicles with similar features, complementing the insights gained from PCA. PCA, however, excels at capturing global structure and variance, providing a more holistic view of the data distribution across all dimensions.
+
+## Clustering
+
+The following section evaluates clustering performance using silhouette scores and inertia for different numbers of clusters.
+
+### K-Means
+
+K-Means assigns every auction to the nearest group center using the prepared year, mileage, and drivetrain features. Of the tested choices from two to six groups, six has the highest silhouette score, about 0.322. This is a modest indication of separation within the tested range, not proof that the market naturally contains six types of enthusiast cars.
+
+For example, one group contains 267 records with a median vehicle year of 2018 and median reported mileage of 16,000 miles. Another contains 30 records with a median year of 1997 and median reported mileage of roughly 200,659 miles. While these could be meaningful groupings, it is also possible that small sample size or imputed values influence cluster assignment.
+
+### DBSCAN
+
+DBSCAN looks for dense neighborhoods rather than requiring a fixed number of groups. Records that do not fit a dense neighborhood are labeled noise. The candidate selected by the highest non-noise silhouette score uses an epsilon of approximately 0.146, identifies 16 groups, and labels 354 of 800 records (44.3%) as noise. Its silhouette score of about 0.536 excludes those noise records, significantly higher than the K-Means score calculated on all 800 records. Other tested settings retain more records but yield different groups.
+
+The two next highest non-noise silhouette scores correspond to 12 and 10 clusters, respectively. These configurations, however, retain fewer noise points and at 12 clusters 
+the non-noise silhouette score matches 16 clusters down to the 3 decimal place, remaining relatively high, indicating that the clusters formed are still well-defined among the retained points.
+
+
+### Hierarchical Clustering
+
+Hierarchical clustering builds a tree of records based on their pairwise distances. Unlike K-Means, it does not require specifying the number of clusters in advance. The dendrogram can be cut at different levels to produce varying numbers of clusters, and the silhouette score can help evaluate the quality of these clusters. It identified the same number of clusters as the best K-Means solution, six, with an almost exact match for the silhouette score, 0.321 compared to 0.322, suggesting a similar underlying structure in the data.
 
 ```{python}
 
-# Run classification task with defined candidates
-classification_candidates = {
-    "Logistic regression": (LogisticRegression(max_iter=2000, random_state=SEED),
-                            {"model__C": [0.1, 1.0]}),
-    "Random forest": (RandomForestClassifier(n_estimators=60, random_state=SEED, n_jobs=1),
-                      {"model__min_samples_leaf": [3, 10]}),
-}
+# Function to compute clustering evaluation function and perform K-Means clustering
+def cluster_score(matrix, labels, ignore_noise=False):
 
-# Evaluate classification models on the test set
-bin_train, bin_val, bin_test, bin_model, bin_baseline = run_task(
-    "target_transmission", classification_candidates, classification=True,
-    allowed=["manual", "automatic"],
-)
+    # Determine which points to keep based on noise label
+    keep = labels != -1 if ignore_noise else np.ones(len(labels), dtype=bool)
+    selected = labels[keep]
+    n_labels = len(np.unique(selected))
 
-# Compute evaluation metrics for the classification task
-binary_results = []
-for name, model in [("Majority baseline", bin_baseline), ("Selected model", bin_model)]:
+    # Return NaN if there are too few or too many clusters
+    if n_labels < 2 or n_labels >= len(selected):
+        return np.nan
+    return silhouette_score(matrix[keep], selected)
 
-    # Make predictions on the test set
-    pred = model.predict(bin_test[features])
-    scores = model.predict_proba(bin_test[features])[:, list(model.classes_).index("manual")]
+# Perform K-Means clustering for a range of cluster counts and evaluate with inertia and silhouette score
+k_results = []
 
-    # Compute evaluation metrics for the test set
-    binary_results.append({
-        "model": name, "accuracy": accuracy_score(bin_test["target_transmission"], pred),
-        "precision (manual)": precision_score(bin_test["target_transmission"], pred, pos_label="manual", zero_division=0),
-        "recall (manual)": recall_score(bin_test["target_transmission"], pred, pos_label="manual", zero_division=0),
-        "F1 (manual)": f1_score(bin_test["target_transmission"], pred, pos_label="manual", zero_division=0),
-        "ROC-AUC": roc_auc_score(bin_test["target_transmission"].eq("manual"), scores)
-        if bin_test["target_transmission"].nunique() == 2 else np.nan,
+# Loop over cluster counts from 2 to 6 and store results
+for k in range(2, 7):
+    model = KMeans(n_clusters=k, n_init=10, random_state=SEED).fit(X)
+    k_results.append({"k": k, "inertia": model.inertia_, "silhouette": cluster_score(X, model.labels_)})
+k_table = pd.DataFrame(k_results).set_index("k")
+
+# Display K-Means results and determine the best number of clusters based on silhouette score
+display(k_table)
+
+# Determine the best K-Means clustering based on silhouette score
+best_k = int(k_table["silhouette"].idxmax())
+k_labels = KMeans(n_clusters=best_k, n_init=10, random_state=SEED).fit_predict(X)
+
+# Compute 5th-neighbor distances for DBSCAN and evaluate different epsilon values
+neighbor_distances = NearestNeighbors(n_neighbors=5).fit(X).kneighbors(X)[0][:, -1]
+db_results, db_labels_by_eps = [], {}
+
+# Loop over candidate epsilon values and evaluate DBSCAN clustering
+for eps in np.unique(np.quantile(neighbor_distances, [0.5, 0.75, 0.9])):
+    if eps <= 0:
+        continue
+
+    # Fit DBSCAN with the current epsilon and store the resulting labels
+    labels = DBSCAN(eps=eps, min_samples=5).fit_predict(X)
+    db_labels_by_eps[eps] = labels
+    db_results.append({
+        "eps": eps, "clusters": len(set(labels) - {-1}),
+        "noise_fraction": np.mean(labels == -1),
+        "silhouette_non_noise": cluster_score(X, labels, ignore_noise=True),
     })
 
-# Display evaluation results for the classification task
-display(pd.DataFrame(binary_results).set_index("model"))
-fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+# Display DBSCAN results and select the best epsilon based on silhouette score
+db_table = pd.DataFrame(db_results)
+display(db_table)
 
-# Visualize confusion matrix and ROC curve for the selected model
-ConfusionMatrixDisplay.from_estimator(bin_model, bin_test[features], bin_test["target_transmission"], ax=axes[0])
-if bin_test["target_transmission"].nunique() == 2:
-    scores = bin_model.predict_proba(bin_test[features])[:, list(bin_model.classes_).index("manual")]
-    RocCurveDisplay.from_predictions(bin_test["target_transmission"].eq("manual"), scores, ax=axes[1])
+# Filter out DBSCAN results with undefined silhouette scores and select the best configuration
+valid_db = db_table.dropna(subset=["silhouette_non_noise"]) if not db_table.empty else db_table
+if valid_db.empty:
+    db_labels = None
+    print("No candidate DBSCAN configuration produced a defined silhouette score.")
 else:
-    axes[1].text(0.1, 0.5, "ROC unavailable: one test class")
-axes[1].set_title("Held-out ROC: manual")
+    chosen_eps = valid_db.loc[valid_db["silhouette_non_noise"].idxmax(), "eps"]
+    db_labels = db_labels_by_eps[chosen_eps]
+
+# Perform hierarchical clustering for a range of cluster counts and evaluate with silhouette score
+hier_results = []
+for k in range(2, 7):
+    labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(X)
+    hier_results.append({"k": k, "silhouette": cluster_score(X, labels)})
+
+# Display hierarchical clustering results and select the best number of clusters based on silhouette score
+hier_table = pd.DataFrame(hier_results).set_index("k")
+display(hier_table)
+best_hier_k = int(hier_table["silhouette"].idxmax())
+hier_labels = AgglomerativeClustering(n_clusters=best_hier_k, linkage="ward").fit_predict(X)
+
+# Visualize clustering results for K-Means, hierarchical clustering, and DBSCAN (if available)
+fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+axes[0].plot(k_table.index, k_table["inertia"], marker="o")
+axes[0].set(title="K-Means inertia", xlabel="Clusters", ylabel="Within-cluster squared distance")
+axes[1].plot(k_table.index, k_table["silhouette"], marker="o", label="K-Means")
+axes[1].plot(hier_table.index, hier_table["silhouette"], marker="o", label="Ward")
+axes[1].set(title="Silhouette by cluster count", xlabel="Clusters", ylabel="Silhouette")
+axes[1].legend()
+axes[2].plot(np.sort(neighbor_distances))
+axes[2].set(title="Fifth-neighbor distances", xlabel="Sorted observations", ylabel="Distance")
 plt.tight_layout()
 plt.show()
+
+# Visualize cluster assignments for each clustering method using PCA-reduced data
+assignments = {"K-Means": k_labels, "Ward": hier_labels}
+if db_labels is not None:
+    assignments["DBSCAN"] = db_labels
+fig, axes = plt.subplots(1, len(assignments), figsize=(5 * len(assignments), 4), squeeze=False)
+
+# Plot cluster assignments for each method
+for ax, (name, labels) in zip(axes[0], assignments.items()):
+    ax.scatter(pca_2d[:, 0], pca_2d[:, 1], c=labels, cmap="tab10", s=12, alpha=0.7)
+    ax.set(title=f"{name} assignments (PCA view)", xlabel="PC1", ylabel="PC2")
+plt.tight_layout()
+plt.show()
+print(f"K-Means vs Ward adjusted Rand index: {adjusted_rand_score(k_labels, hier_labels):.3f}")
 ```
 
-## Body-Style Classification
+### Comparison of Clustering Techniques
 
-The same candidates are compared against the majority baseline. Macro F1 weights each class equally, while micro F1 summarizes individual predictions. The per-class report and confusion matrix expose poor performance on rarer styles that an aggregate score can conceal.
+K-means and hierarchical clustering produced complementary clusterings of the vehicle data, what with what appears to be the same number of clusters each containing the same general groupings of vehicles, albeit with some variations in cluster membership. DBSCAN, on the other hand, identified a larger number of cluster with noise filtered out, but the resulting clusters were more fragmented and sensitive to the choice of distance threshold, with over 40% of the data points classified as noise and many of the clusters having less than 10 observations. Two of the DBScan clusters also had NaN for median mileage, indicating that all observations in those clusters have missing values for this feature.
+
+## Cluster Profiles
 
 ```{python}
 
-# Run body-style classification task and evaluate models on the test set
-body_train, body_val, body_test, body_model, body_baseline = run_task(
-    "target_body_style", classification_candidates, classification=True,
-    allowed=["coupe", "convertible", "sedan", "hatchback", "suv/crossover", "truck"],
-)
+# Generate cluster profiles for each clustering method
+for name, labels in assignments.items():
+    profile = sample.assign(cluster=labels)
+    print(f"\n{name}: cluster -1 represents DBSCAN noise when present")
 
-# Compute evaluation metrics for the body-style classification task
-body_results = []
+    # Display summary statistics for each cluster
+    display(profile.groupby("cluster").agg(
+        auctions=("id", "size"), median_year=("vehicle_year", "median"),
+        median_mileage=("mileage_miles", "median"), median_usd=("price_usd", "median"),
+        priced=("price_usd", "count"),
+    ))
 
-# Evaluate each model on the test set and collect results
-for name, model in [("Majority baseline", body_baseline), ("Selected model", body_model)]:
-    pred = model.predict(body_test[features])
-    body_results.append({
-        "model": name, "accuracy": accuracy_score(body_test["target_body_style"], pred),
-        "macro F1": f1_score(body_test["target_body_style"], pred, average="macro", zero_division=0),
-        "micro F1": f1_score(body_test["target_body_style"], pred, average="micro", zero_division=0),
-    })
-
-# Display evaluation results for the body-style classification task
-display(pd.DataFrame(body_results).set_index("model"))
-body_pred = body_model.predict(body_test[features])
-print(classification_report(body_test["target_body_style"], body_pred, zero_division=0))
-
-# Visualize confusion matrix for the body-style classification task
-fig, ax = plt.subplots(figsize=(8, 6))
-ConfusionMatrixDisplay.from_predictions(
-    body_test["target_body_style"], body_pred, ax=ax, xticks_rotation=45
-)
-ax.set_title("Held-out body-style confusion matrix")
-plt.tight_layout()
-plt.show()
+    # Display categorical variable distributions for each cluster
+    for label in ["target_transmission", "target_body_style", "query_make"]:
+        print(f"{label} by cluster (missing values shown)")
+        display(pd.crosstab(profile["cluster"], profile[label].fillna("Unlabeled")))
 ```
-
-
-## Model Performance Summary
-
-The following results are from the current date-based held-out test sets. Each task has a different eligible sample and split, so scores should be compared with the baseline for the same task, not across tasks.
-
-| Task | Test records | Baseline | Selected random forest |
-|---|---:|---|---|
-| Price | 1,101 | MAE $39,207; RMSE $76,636; R-squared -0.019 | MAE $41,566; RMSE $73,124; R-squared 0.072 |
-| Transmission | 747 | Accuracy 58.2%; manual F1 0.736; ROC-AUC 0.500 | Accuracy 69.9%; manual F1 0.771; ROC-AUC 0.793 |
-| Body style | 813 | Accuracy 35.1%; macro F1 0.087 | Accuracy 54.2%; macro F1 0.392 |
-
-MAE is the average absolute price error; RMSE gives larger errors more weight. R-squared compares squared error with a test-set mean reference and can be negative. The transmission F1 shown here concerns the manual class; macro F1 in model selection and for body style averages across classes.
-
-## Interpreting Results
-
-### Price
-The forest's typical absolute error is about **$2,359 higher** than the training-median baseline's, even though its RMSE is lower. It therefore does not beat the simple baseline on the metric used for selection. Its R-squared of 0.072 indicates limited improvement over predicting the test-set mean under squared error; it does not mean the model is sufficiently accurate for an individual valuation. Large errors, changing auction composition, and characteristics not included in the features may all matter, but these results alone do not establish which factors caused them.
-
-### Transmission
-
-The forest improves accuracy from 58.2% to 69.9% and ROC-AUC from 0.500 to 0.793. Its manual-class precision is 69.2% and recall is 86.9%: of the 435 manual records in the test set, it identifies 378, but it also labels 168 of the 312 automatic records as manual. The majority baseline predicts every record as manual, giving it 100% manual recall despite failing to identify any automatic cars. This illustrates why accuracy or manual recall alone is insufficient.
-
-### Body style
-
-The forest improves accuracy from 35.1% to 54.2% and macro F1 from 0.087 to 0.392, but performance differs considerably by class. Test recall is approximately 96% for coupes and 95% for SUVs/crossovers, versus All 98 truck records occur in the test set and none in training, so the model cannot predict that class; its truck recall is zero. A larger or more representative earlier training msample and additional validation would be needed to assess that class.
-
-### Scope and limitations
-
-These are retrospective results for a selected set of sold auctions, not proof that the models will generalize to all enthusiast cars, unsold listings, or future price trends. Missing mileage, incomplete VINs, differences across auction periods and countries, and unmeasured condition or rarity may affect the results. The end date is only a proxy for information available before sale. Further time-based evaluation, feature availability checks, and error analysis are needed before practical use.
 
 ## Conclusions
 
-For the current dataset and date-based splits, the validation-selected price model's held-out MAE is approximately $41,566, compared with $39,207 for the training-median baseline. The selected model therefore does not outperform that baseline on MAE in this test, even though its RMSE is lower. The body-style test set includes 98 trucks absent from training, so the model cannot predict that class. These results describe the current split and should be recomputed and reassessed if the data or modeling choices change.
+For Dimensionality reduction, PCA provided a useful 2D representation of the vehicle data, allowing for visual inspection of cluster separations and overlaps. t-SNE offered an alternative nonlinear embedding that could capture more complex relationships between data points with higher trustworthiness than PCA. The scatter plots of the PCA components revealed that K-means and hierarchical clustering captured the main structure of the data, while DBSCAN highlighted dense regions and outliers that were less apparent in the other clustering methods.
+
+Based on the cluster profiles, it is evident that K-means and hierarchical clustering provide more stable and interpretable groupings of vehicles, with clear distinctions in terms of auction counts, median year, mileage, and price. DBSCAN, while useful for identifying outliers and dense regions, results in many small clusters with limited interpretability due to almost half of the data points being classified as noise and missing values in across all features in certain clusters. Overall, the choice of clustering method should consider the trade-off between capturing fine-grained structures and maintaining cluster interpretability.
